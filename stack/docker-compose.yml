@@ -190,6 +190,11 @@ services:
       ITC_PORT: "6060"
       ODB_BASE_URL: http://odb:8082
       ODB_SERVICE_JWT: ${ODB_SERVICE_JWT:-}
+      # Required since the ITC adopted the ODB's environment and OTel settings (2026-11-25).
+      ODB_ENVIRONMENT: ${ODB_ENVIRONMENT:-local}
+      ODB_OTEL_ENDPOINT: ${ODB_OTEL_ENDPOINT:-}
+      ODB_OTEL_KEY: ${ODB_OTEL_KEY:-}
+      OTEL_RESOURCE_ATTRIBUTES: environment=${OTEL_ENVIRONMENT:-ephemeral},service.namespace=gpp-tests
       # Redis is only mandatory on Heroku dynos; off-Heroku it is an optional cache.
     expose:
       - "6060"
