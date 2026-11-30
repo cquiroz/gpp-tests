@@ -25,9 +25,12 @@ if (existsSync(stackCa)) {
  */
 export default defineConfig({
   testDir: "./tests/e2e",
-  // The journey is a single chained test; parallelism would only fight over the one stack.
+  // Spec files run side by side; the tests inside one file stay in order, since the journeys
+  // chain their steps. Specs that change user preferences log in as TEST_PREFS so the other
+  // TEST_PI specs never see their changes. Two workers halve a run on a 10-core Mac; four
+  // saturate the CPU, slow every page and gain nothing. Run the stack with ODB_MEM_LIMIT=4g.
   fullyParallel: false,
-  workers: 1,
+  workers: 2,
   forbidOnly: !!process.env.CI,
   retries: 1,
   // A cold Explore boot + Flyway-fresh ODB is slow; the journey itself is the long pole.

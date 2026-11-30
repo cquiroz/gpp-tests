@@ -18,7 +18,7 @@ import { StandardSession, loadStandardUser } from "../support/standard-users.js"
  * end, the second time as the assertion that the reset deletes the rows.
  */
 
-const pi = loadStandardUser("TEST_PI");
+const pi = loadStandardUser("TEST_PREFS");
 
 /** Hasura's row height for a minimized tile (`TileController.scala`: `h = 1`). */
 const MINIMIZED = 1;
