@@ -17,7 +17,7 @@ import { StandardSession, loadStandardUser } from "../support/standard-users.js"
  * step needs the net. A standard user is required: guests get no User Preferences item.
  */
 
-const pi = loadStandardUser("TEST_PI");
+const pi = loadStandardUser("TEST_PREFS");
 
 async function openUserPreferences(page: Page): Promise<void> {
   await ui.mainMenuButton(page).click();

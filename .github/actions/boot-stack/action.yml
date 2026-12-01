@@ -48,6 +48,9 @@ runs:
         ODB_OTEL_ENDPOINT: ${{ inputs.otel-endpoint }}
         ODB_OTEL_KEY: ${{ inputs.otel-key }}
         GPP_TEST_DOMAIN: ${{ inputs.domain }}
+        # Parallel Playwright workers took a 2g ODB past its limit (OOM-killed, every call a 502).
+        ODB_MEM_LIMIT: 4g
+        OBSCALC_MEM_LIMIT: 2g
       run: stack/scripts/bootstrap.sh
 
     - name: Verify the GraphQL contract against the live ODB
