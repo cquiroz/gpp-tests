@@ -23,7 +23,7 @@ import { StandardSession, loadStandardUser } from "../support/standard-users.js"
  * fetched by the browser from GitHub (`HelpBody.scala`), so the last step needs the net.
  */
 
-const pi = loadStandardUser("TEST_PREFS");
+const pi = loadStandardUser("TEST_UNITS");
 
 /** `Enumerated[WavelengthUnits].all`, the ring `w` walks (`WavelengthUnits.scala`). */
 const WAVELENGTH_UNITS = ["μm", "nm", "Å"];

@@ -27,7 +27,13 @@ export interface StandardUser {
   staffRoleId?: string;
 }
 
-export type StandardUserPrefix = "TEST_PI" | "TEST_STAFF" | "TEST_DUAL" | "TEST_PREFS";
+export type StandardUserPrefix =
+  | "TEST_PI"
+  | "TEST_STAFF"
+  | "TEST_DUAL"
+  | "TEST_PREFS"
+  | "TEST_UNITS"
+  | "TEST_GUIDE";
 
 const ENV_FILE = fileURLToPath(
   new URL("../../stack/.env.standard-users", import.meta.url),
