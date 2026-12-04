@@ -13,8 +13,9 @@
 # Idempotent: users, roles and sessions are looked up before being created, so re-running
 # only re-mints the JWTs (they expire after an hour; sessions and users live with the stack).
 #
-# Four personas for the browser suite (TEST_PI, TEST_STAFF, TEST_DUAL holding both roles
-# for the role-switch scenario, and TEST_PREFS for the specs that change user preferences),
+# Personas for the browser suite (TEST_PI, TEST_STAFF, TEST_DUAL holding both roles for the
+# role-switch scenario, and TEST_PREFS, TEST_UNITS and TEST_GUIDE, one per spec that changes
+# user preferences),
 # then the pool for k6 (ticket 017):
 # POOL_PI_COUNT PIs and POOL_STAFF_COUNT staff written as JSON to
 # stack/.env.standard-users.json, one identity per load VU (POOL_PI_COUNT=0 skips it).
@@ -32,9 +33,11 @@ readonly STAFF_ORCID="0000-0002-1825-010X"
 # renders its role dropdown only when the JWT lists other roles, and SSO's set-role refuses a
 # role the user does not own. The session is on the pi role, so the browser starts as a PI.
 readonly DUAL_ORCID="0000-0002-1825-0118"
-# A PI of its own for the specs that change user preferences (units, layouts, the guide
-# button), so they can run beside the TEST_PI specs without changing what those see.
+# One PI per spec that changes user preferences (layouts, units, the guide button). Two
+# Explores on one user overwrite each other's preferences, so parallel specs never share.
 readonly PREFS_ORCID="0000-0002-1825-0126"
+readonly UNITS_ORCID="0000-0002-1825-0134"
+readonly GUIDE_ORCID="0000-0002-1825-0142"
 
 sso_psql() {
   compose exec -T postgres psql -qtAX -U "${PG_USER:-jimmy}" -d lucuma-sso -v ON_ERROR_STOP=1 -c "$1"
@@ -121,11 +124,21 @@ PREFS_USER_ID="$(ensure_user "$PREFS_ORCID" Test Prefs)"
 PREFS_ROLE_ID="$(ensure_role "$PREFS_USER_ID" pi)"
 PREFS_REFRESH_TOKEN="$(ensure_session "$PREFS_USER_ID" "$PREFS_ROLE_ID")"
 
+UNITS_USER_ID="$(ensure_user "$UNITS_ORCID" Test Units)"
+UNITS_ROLE_ID="$(ensure_role "$UNITS_USER_ID" pi)"
+UNITS_REFRESH_TOKEN="$(ensure_session "$UNITS_USER_ID" "$UNITS_ROLE_ID")"
+
+GUIDE_USER_ID="$(ensure_user "$GUIDE_ORCID" Test Guide)"
+GUIDE_ROLE_ID="$(ensure_role "$GUIDE_USER_ID" pi)"
+GUIDE_REFRESH_TOKEN="$(ensure_session "$GUIDE_USER_ID" "$GUIDE_ROLE_ID")"
+
 log "minting 1-hour JWTs (re-run this script when they expire; everything else persists)"
 PI_JWT="$(mint_jwt "$PI_ROLE_ID")"
 STAFF_JWT="$(mint_jwt "$STAFF_ROLE_ID")"
 DUAL_JWT="$(mint_jwt "$DUAL_ROLE_ID")"
 PREFS_JWT="$(mint_jwt "$PREFS_ROLE_ID")"
+UNITS_JWT="$(mint_jwt "$UNITS_ROLE_ID")"
+GUIDE_JWT="$(mint_jwt "$GUIDE_ROLE_ID")"
 
 # A separate file, not an append to .env.generated: bootstrap rewrites that file wholesale,
 # and this one is re-runnable on its own. Both are gitignored by the same stack/.env* glob.
@@ -152,6 +165,14 @@ export TEST_PREFS_USER_ID="$PREFS_USER_ID"
 export TEST_PREFS_ROLE_ID="$PREFS_ROLE_ID"
 export TEST_PREFS_REFRESH_TOKEN="$PREFS_REFRESH_TOKEN"
 export TEST_PREFS_JWT="$PREFS_JWT"
+export TEST_UNITS_USER_ID="$UNITS_USER_ID"
+export TEST_UNITS_ROLE_ID="$UNITS_ROLE_ID"
+export TEST_UNITS_REFRESH_TOKEN="$UNITS_REFRESH_TOKEN"
+export TEST_UNITS_JWT="$UNITS_JWT"
+export TEST_GUIDE_USER_ID="$GUIDE_USER_ID"
+export TEST_GUIDE_ROLE_ID="$GUIDE_ROLE_ID"
+export TEST_GUIDE_REFRESH_TOKEN="$GUIDE_REFRESH_TOKEN"
+export TEST_GUIDE_JWT="$GUIDE_JWT"
 # Browser tests inject the refresh token as a cookie on this domain (name:
 # lucuma-refresh-token, path /, Secure, HttpOnly, SameSite=Strict).
 export SSO_COOKIE_DOMAIN="$GPP_TEST_DOMAIN"
@@ -162,6 +183,8 @@ log "pi:    $PI_USER_ID / $PI_ROLE_ID"
 log "staff: $STAFF_USER_ID / $STAFF_ROLE_ID"
 log "dual:  $DUAL_USER_ID / pi $DUAL_ROLE_ID, staff $DUAL_STAFF_ROLE_ID"
 log "prefs: $PREFS_USER_ID / $PREFS_ROLE_ID"
+log "units: $UNITS_USER_ID / $UNITS_ROLE_ID"
+log "guide: $GUIDE_USER_ID / $GUIDE_ROLE_ID"
 
 # ---------------------------------------------------------------------------------------
 # The standard-user pool (ticket 017): POOL_PI_COUNT PIs and POOL_STAFF_COUNT staff, one per

@@ -26,9 +26,10 @@ if (existsSync(stackCa)) {
 export default defineConfig({
   testDir: "./tests/e2e",
   // Spec files run side by side; the tests inside one file stay in order, since the journeys
-  // chain their steps. Specs that change user preferences log in as TEST_PREFS so the other
-  // TEST_PI specs never see their changes. Two workers halve a run on a 10-core Mac; four
-  // saturate the CPU, slow every page and gain nothing. Run the stack with ODB_MEM_LIMIT=4g.
+  // chain their steps. Specs that change user preferences each log in as their own user: two
+  // Explores on one user overwrite each other's preferences. Two workers halve a run on a
+  // 10-core Mac; four saturate the CPU, slow every page and gain nothing. Run the stack with
+  // ODB_MEM_LIMIT=4g.
   fullyParallel: false,
   workers: 2,
   forbidOnly: !!process.env.CI,
