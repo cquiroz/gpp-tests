@@ -489,3 +489,55 @@ export const timingWindowDelete = (row: Locator): Locator =>
 /** A PrimeReact checkbox's `<input>`; its id sits on the wrapper, so a `label[for]` click misses. */
 export const checkboxInput = (page: Page, id: string): Locator =>
   page.locator(`#${id} input[type="checkbox"]`);
+
+/** The Scheduling tile's empty state shows this button instead of the windows table. */
+export const addFirstTimingWindowButton = (page: Page): Locator =>
+  page.getByTestId("explore-scheduling-add-first-window");
+
+/** "Windows (N)" above the table; the count is the assertion. */
+export const timingWindowsHeading = (page: Page): Locator =>
+  page.getByTestId("explore-scheduling-windows-heading");
+
+/** The repeat period field, found by its element id. */
+export const repeatPeriodInput = (page: Page): Locator => page.locator("input#repeat-period");
+
+/**
+ * The time field inside an open date picker's calendar (`DatePicker24HTime.scala`). Every
+ * picker uses the same id, and only the open one renders it. Typing the time is the way past
+ * the picker's min/max date, which clamps the day but not the hour.
+ */
+export const pickerTimeInput = (page: Page): Locator => page.locator("input#obs-time-input");
+
+/** The Import Timing Windows dialog (`TimingWindowsImportDialog.scala`) and its controls. */
+export const importTimingWindowsButton = (page: Page): Locator =>
+  page.getByTestId("explore-scheduling-import-windows");
+export const importDialog = (page: Page): Locator =>
+  page.getByRole("dialog", { name: "Import Timing Windows" });
+export const importText = (page: Page): Locator => page.getByTestId("explore-scheduling-import-text");
+export const importConfirm = (page: Page): Locator =>
+  page.getByTestId("explore-scheduling-import-confirm");
+export const importAdd = (page: Page): Locator => page.getByTestId("explore-scheduling-import-add");
+export const importReplace = (page: Page): Locator =>
+  page.getByTestId("explore-scheduling-import-replace");
+export const importCancel = (page: Page): Locator =>
+  page.getByTestId("explore-scheduling-import-cancel");
+/** The hidden file input behind "Read File"; it has an id, no testid. */
+export const importFileInput = (page: Page): Locator => page.locator("#timing-windows-import-file");
+export const importPreviewRows = (page: Page): Locator =>
+  page.getByTestId("explore-scheduling-import-preview-row");
+export const importErrorItems = (page: Page): Locator =>
+  page.getByTestId("explore-scheduling-import-error");
+
+/** Export opens a popup menu whose items have no testid, so they are found by label. */
+export const exportTimingWindowsButton = (page: Page): Locator =>
+  page.getByTestId("explore-scheduling-export-windows");
+export const exportMenuItem = (page: Page, label: string): Locator =>
+  page.getByRole("menuitem", { name: label });
+
+/** The Scheduling tab's groups of observations sharing scheduling constraints. */
+export const schedulingGroups = (page: Page): Locator =>
+  page.getByTestId("explore-scheduling-group");
+
+/** The warning the tile shows when it edits several observations and some are completed. */
+export const sharedEditWarning = (page: Page): Locator =>
+  page.getByTestId("explore-scheduling-shared-edit-warning");

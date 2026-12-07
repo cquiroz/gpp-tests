@@ -1,18 +1,19 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import {
   createObservation,
   createProgram,
   createTarget,
   observationScheduling as observationSchedulingQuery,
 } from "../../lib/odb-operations.js";
+import { pickAnotherOption, typeInto } from "../support/inputs.js";
 import { eventually } from "../support/odb.js";
 import * as ui from "../support/selectors.js";
 import { StandardSession, loadStandardUser } from "../support/standard-users.js";
 
 /**
- * The Constraints and Scheduling tiles of one observation, as a PI. Every edit is read back
- * from the ODB (`observationScheduling`), so the check is that Explore sent the change, not
- * only that the field shows it.
+ * The Constraints tile of one observation, as a PI. Every edit is read back from the ODB
+ * (`observationScheduling`), so the check is that Explore sent the change, not only that the
+ * field shows it. The Scheduling tile has its own spec, `scheduling-windows.spec.ts`.
  *
  * The condition dropdowns pick whichever option differs from the one shown, as
  * `undo-redo.spec.ts` does, so the test does not depend on Explore's display labels.
@@ -32,39 +33,9 @@ interface Scheduling {
       hourAngle: { minHours: number; maxHours: number } | null;
     };
   };
-  timingWindows: {
-    inclusion: string;
-    startUtc: string;
-    end:
-      | { atUtc: string }
-      | { after: { hours: number }; repeat: { period: { hours: number }; times: number | null } | null }
-      | null;
-  }[];
 }
 
-/** Picks an option other than the one shown and returns its label. */
-async function pickAnotherOption(page: Page, dropdown: Locator): Promise<string> {
-  const shown = (await ui.dropdownLabel(dropdown).innerText()).trim();
-  await dropdown.click();
-  const other = ui.dropdownItems(page).filter({ hasNotText: shown }).last();
-  const picked = (await other.innerText()).trim();
-  await other.click();
-  await expect(ui.dropdownLabel(dropdown)).toHaveText(picked);
-  return picked;
-}
-
-/**
- * Real keystrokes over a selected value. Explore's fields run an input mask (Inputmask),
- * which `fill` bypasses: it sets the value in one go and the mask can rewrite it.
- */
-async function typeInto(field: Locator, value: string): Promise<void> {
-  await field.click();
-  await field.press("ControlOrMeta+a");
-  await field.pressSequentially(value);
-  await field.press("Tab");
-}
-
-test("constraints and timing windows edited in Explore reach the ODB", async ({ browser }) => {
+test("constraints edited in Explore reach the ODB", async ({ browser }) => {
   test.skip(!pi, "no fabricated standard users — run stack/scripts/create-standard-users.sh");
 
   const odb = new StandardSession(pi!).client();
@@ -136,51 +107,6 @@ test("constraints and timing windows edited in Explore reach the ODB", async ({ 
         const ha = s.constraintSet.elevationRange.hourAngle;
         return ha && Number(ha.minHours) === -2 && Number(ha.maxHours) === 3 ? true : undefined;
       });
-    });
-
-    await test.step("a new timing window is an open-ended include window", async () => {
-      await expect(ui.timingWindowRows(page)).toHaveCount(0);
-      await ui.addTimingWindowButton(page).click();
-      await expect(ui.timingWindowRows(page)).toHaveCount(1);
-      await odbHolds("one include window with no end", (s) =>
-        s.timingWindows.length === 1 && s.timingWindows[0]?.inclusion === "INCLUDE" && s.timingWindows[0]?.end === null
-          ? true
-          : undefined,
-      );
-    });
-
-    await test.step("Exclude, a duration and a repeat count reach the ODB", async () => {
-      await ui.labelFor(page, "exclude-option").click();
-      await odbHolds("an exclude window", (s) => (s.timingWindows[0]?.inclusion === "EXCLUDE" ? true : undefined));
-
-      await ui.labelFor(page, "for").click();
-      await odbHolds("a window that ends after a duration", (s) => {
-        const end = s.timingWindows[0]?.end;
-        return end && "after" in end ? true : undefined;
-      });
-      await typeInto(ui.formInput(page, "for-duration"), "12:00");
-      await odbHolds("a 12 hour window", (s) => {
-        const end = s.timingWindows[0]?.end;
-        return end && "after" in end && Number(end.after.hours) === 12 ? true : undefined;
-      });
-
-      await ui.checkboxInput(page, "repeat-with-period").check({ force: true });
-      await odbHolds("a repeating window", (s) => {
-        const end = s.timingWindows[0]?.end;
-        return end && "after" in end && end.repeat ? true : undefined;
-      });
-      await page.locator("#repeat-n-times").check({ force: true });
-      await typeInto(ui.formInput(page, "repeat-n-times-value"), "3");
-      await odbHolds("a window repeated 3 times", (s) => {
-        const end = s.timingWindows[0]?.end;
-        return end && "after" in end && end.repeat?.times === 3 ? true : undefined;
-      });
-    });
-
-    await test.step("deleting the window empties the ODB list", async () => {
-      await ui.timingWindowDelete(ui.timingWindowRows(page).first()).click();
-      await expect(ui.timingWindowRows(page)).toHaveCount(0);
-      await odbHolds("no timing windows", (s) => (s.timingWindows.length === 0 ? true : undefined));
     });
   } finally {
     await context.close();

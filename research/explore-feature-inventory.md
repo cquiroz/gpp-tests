@@ -148,9 +148,9 @@ groups from lucuma-apps #1986). Everything else is text, role, or CSS class.
 
 | Feature | What it does | Layer | Today | Done | Needs |
 |---|---|---|---|---|---|
-| Constraint set | Image quality, cloud extinction, water vapor, sky background, elevation range (air mass / hour angle), "likelihood of selected conditions" | both | covered (`constraints-scheduling.spec.ts`: the four conditions, air mass and hour angle limits, read back through `observationScheduling`; the likelihood display not asserted) | 3 | — (the fields' element ids were enough) |
+| Constraint set | Image quality, cloud extinction, water vapor, sky background, elevation range (air mass / hour angle), "likelihood of selected conditions" | both | covered (`constraints.spec.ts`: the four conditions, air mass and hour angle limits, read back through `observationScheduling`; the likelihood display not asserted) | 3 | — (the fields' element ids were enough) |
 | Constraints tab | Shared constraint groups across selected observations | both | none | 1 | ids |
-| Timing windows | Inclusion/exclusion windows, forever/through, repeat period and count, delete | both | partial (`constraints-scheduling.spec.ts`: add, exclude, a duration, repeat with a count, delete; the "through" date picker not yet) | 2 | — |
+| Timing windows | Inclusion/exclusion windows, forever/through, repeat period and count, delete | both | covered (`scheduling-windows.spec.ts`) | 2 | — |
 | Scheduling mode | Scheduling tab per observation set | both | none | 1 | ids |
 | Scheduling groups | Shared windows across selected observations | both | none | 1 | ids |
 
@@ -189,7 +189,7 @@ allow today:
 1. **Observation lifecycle through the UI** — clone, delete and inactivate/reactivate
    landed in `observation-lifecycle.spec.ts` (badge ids from lucuma-apps #1986). Left:
    undelete through undo, multi-select delete, science band.
-2. **Constraint set and timing windows** — landed in `constraints-scheduling.spec.ts`.
+2. **Constraint set and timing windows** — landed in `constraints.spec.ts`.
    Left: the "through" end date, and the shared Constraints and Scheduling tabs.
 3. **Groups** — create, type, ordered, delays; then drag-and-drop separately.
 4. **Target editor fields** — coordinates, proper motion, RV, then source profile. The
