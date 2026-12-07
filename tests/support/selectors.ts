@@ -494,21 +494,12 @@ export const checkboxInput = (page: Page, id: string): Locator =>
 export const addFirstTimingWindowButton = (page: Page): Locator =>
   page.getByTestId("explore-scheduling-add-first-window");
 
-/**
- * The Scheduling tile's testids added in lucuma-apps branch `scheduling-tile-testids`. Until
- * explore-dev serves them, each locator falls back to what found the element before; drop the
- * `.or(...)` once they are deployed.
- */
-
 /** "Windows (N)" above the table; the count is the assertion. */
 export const timingWindowsHeading = (page: Page): Locator =>
-  page
-    .getByTestId("explore-scheduling-windows-heading")
-    .or(page.getByRole("heading", { name: /^Windows \(\d+\)/ }));
+  page.getByTestId("explore-scheduling-windows-heading");
 
-/** The repeat period field, whose id was `repat-period` before the same branch fixed it. */
-export const repeatPeriodInput = (page: Page): Locator =>
-  page.locator("input#repeat-period").or(page.locator("input#repat-period"));
+/** The repeat period field, found by its element id. */
+export const repeatPeriodInput = (page: Page): Locator => page.locator("input#repeat-period");
 
 /**
  * The time field inside an open date picker's calendar (`DatePicker24HTime.scala`). Every
@@ -533,9 +524,9 @@ export const importCancel = (page: Page): Locator =>
 /** The hidden file input behind "Read File"; it has an id, no testid. */
 export const importFileInput = (page: Page): Locator => page.locator("#timing-windows-import-file");
 export const importPreviewRows = (page: Page): Locator =>
-  page.getByTestId("explore-scheduling-import-preview-row").or(importDialog(page).locator("tbody tr"));
+  page.getByTestId("explore-scheduling-import-preview-row");
 export const importErrorItems = (page: Page): Locator =>
-  page.getByTestId("explore-scheduling-import-error").or(importDialog(page).locator("ul li"));
+  page.getByTestId("explore-scheduling-import-error");
 
 /** Export opens a popup menu whose items have no testid, so they are found by label. */
 export const exportTimingWindowsButton = (page: Page): Locator =>
@@ -545,10 +536,8 @@ export const exportMenuItem = (page: Page, label: string): Locator =>
 
 /** The Scheduling tab's groups of observations sharing scheduling constraints. */
 export const schedulingGroups = (page: Page): Locator =>
-  page.getByTestId("explore-scheduling-group").or(page.locator(".obs-tree-group"));
+  page.getByTestId("explore-scheduling-group");
 
 /** The warning the tile shows when it edits several observations and some are completed. */
 export const sharedEditWarning = (page: Page): Locator =>
-  page
-    .getByTestId("explore-scheduling-shared-edit-warning")
-    .or(page.locator(".explore-shared-edit-warning"));
+  page.getByTestId("explore-scheduling-shared-edit-warning");
