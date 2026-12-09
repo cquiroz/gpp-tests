@@ -2048,9 +2048,11 @@ input GmosCustomMaskInput {
   attachmentId: AttachmentId
 
   """
-  Custom mask slit width
+  Custom mask slit width.  A daytime calibration set may leave it out: it is
+  then the allowed width nearest the mean width of the mask's science slits.
+  Required everywhere else.
   """
-  slitWidth: GmosCustomSlitWidth!
+  slitWidth: GmosCustomSlitWidth
 }
 
 """
@@ -2180,21 +2182,6 @@ enum GmosDtax {
 }
 
 """
-Electronic offsetting
-"""
-enum GmosEOffsetting {
-  """
-  GmosEOffsetting On
-  """
-  ON
-
-  """
-  GmosEOffsetting Off
-  """
-  OFF
-}
-
-"""
 GMOS grating order
 """
 enum GmosGratingOrder {
@@ -2214,61 +2201,189 @@ enum GmosGratingOrder {
   TWO
 }
 
+"""
+GMOS nod & shuffle configuration.  In each cycle the telescope nods between
+positions A and B while the detector shuffles the charge.
+"""
 type GmosNodAndShuffle {
   """
-  Offset position A
+  Nod position A: its offset, whether to guide there and whether it is on the
+  object or on sky.
   """
-  posA: Offset!
+  telescopeConfigA: TelescopeConfig!
 
   """
-  Offset position B
+  Nod position B, as for `telescopeConfigA`.
   """
-  posB: Offset!
+  telescopeConfigB: TelescopeConfig!
 
   """
-  Whether to use electronic offsetting
+  Whether to nod with electronic offsets (moving the guide point of the OIWFS)
+  rather than by moving its probe.
   """
-  eOffset: GmosEOffsetting!
+  useElectronicOffsetting: Boolean!
 
   """
-  Shuffle offset
+  Shuffle distance, in unbinned detector rows
   """
   shuffleOffset: Int!
 
   """
-  Shuffle cycles
+  Number of nod cycles in an exposure
   """
   shuffleCycles: Int!
 }
 
 """
-Creation input parameters for GMOS nod and shuffle
+GMOS nod & shuffle as an option of an observing mode.  In each cycle the
+telescope nods between positions A and B while the detector shuffles the charge.
+
+Each value is the explicit one, where set, or else a default.  The defaults are
+those of the preset the observing mode starts with (for long slit, nodding along
+the slit) and the rest of the observation.
+
+This is the option of the long slit modes, whose presets have a default for
+every value.
 """
-input GmosNodAndShuffleInput {
+type GmosNodAndShuffleConfig {
   """
-  Offset position A
+  Nod position A: its offset, whether to guide there and its purpose, if
+  specified explicitly.
   """
-  posA: OffsetInput!
+  telescopeConfigA: TelescopeConfigSpec!
 
   """
-  Offset position B
+  Nod position A as set explicitly, if it is.
   """
-  posB: OffsetInput!
+  explicitTelescopeConfigA: TelescopeConfigSpec
 
   """
-  Electronic offsetting
+  Default nod position A.
   """
-  eOffset: GmosEOffsetting!
+  defaultTelescopeConfigA: TelescopeConfigSpec!
 
   """
-  Shuffle offset
+  Nod position B, as for `telescopeConfigA`.
+  """
+  telescopeConfigB: TelescopeConfigSpec!
+
+  """
+  Nod position B as set explicitly, if it is.
+  """
+  explicitTelescopeConfigB: TelescopeConfigSpec
+
+  """
+  Default nod position B.
+  """
+  defaultTelescopeConfigB: TelescopeConfigSpec!
+
+  """
+  Whether to nod with electronic offsets (moving the guide point of the OIWFS)
+  rather than by moving its probe.
+  """
+  useElectronicOffsetting: Boolean!
+
+  """
+  Whether to nod with electronic offsets as set explicitly, if it is.
+  """
+  explicitUseElectronicOffsetting: Boolean
+
+  """
+  Default electronic offsetting: on when both nod positions are on the object
+  and close enough to each other.
+  """
+  defaultUseElectronicOffsetting: Boolean!
+
+  """
+  Shuffle distance, in unbinned detector rows.
   """
   shuffleOffset: PosInt!
 
   """
-  Shuffle cycles
+  Shuffle distance as set explicitly, if it is.
+  """
+  explicitShuffleOffset: PosInt
+
+  """
+  Default shuffle distance: the detector's own.
+  """
+  defaultShuffleOffset: PosInt!
+
+  """
+  Exposure at each nod position of each cycle.  A time and count exposure time
+  mode sets the time of a whole step, which is then divided among the cycles
+  and the two positions, so that this is the explicit or default value only
+  when the cycles come to a whole number of it.
+  """
+  timePerPosition: TimeSpan!
+
+  """
+  Time per position as set explicitly, if it is.
+  """
+  explicitTimePerPosition: TimeSpan
+
+  """
+  Default time per position.
+  """
+  defaultTimePerPosition: TimeSpan!
+
+  """
+  Number of nod cycles in a step.
   """
   shuffleCycles: PosInt!
+
+  """
+  Number of nod cycles as set explicitly, if it is.
+  """
+  explicitShuffleCycles: PosInt
+
+  """
+  Default number of nod cycles.  With a time and count exposure time mode,
+  which sets the time of a whole step, as many as that time holds at the time
+  per position.  Otherwise the most that keep a step, cycle overheads
+  included, within the cosmic ray limit.
+  """
+  defaultShuffleCycles: PosInt!
+}
+
+"""
+Turns on, or edits, the nod & shuffle option of a GMOS observing mode.  Each
+field sets a value explicitly.  It may be unset by assigning a null value, so
+that it takes its default, or ignored by skipping it altogether.  An empty
+input turns the option on with every default.
+"""
+input GmosNodAndShuffleConfigInput {
+  """
+  Nod position A, which replaces the whole position.  Unlike the mode's
+  telescope configurations, a nod position may be on the SKY.
+  """
+  explicitTelescopeConfigA: TelescopeConfigInput
+
+  """
+  Nod position B, as for `explicitTelescopeConfigA`.
+  """
+  explicitTelescopeConfigB: TelescopeConfigInput
+
+  """
+  Whether to nod with electronic offsets.
+  """
+  explicitUseElectronicOffsetting: Boolean
+
+  """
+  Shuffle distance, in unbinned detector rows.
+  """
+  explicitShuffleOffset: PosInt
+
+  """
+  Exposure at each nod position of each cycle, which must be a positive whole
+  number of seconds.
+  """
+  explicitTimePerPosition: TimeSpanInput
+
+  """
+  Number of nod cycles in a step.
+  """
+  explicitShuffleCycles: PosInt
 }
 
 """
@@ -2598,6 +2713,12 @@ input GmosNorthLongSlitInput {
   explicitTelescopeConfigs: SlitTelescopeConfigsInput
 
   """
+  The nod & shuffle option.  It is turned off by assigning a null value, or
+  ignored by skipping it altogether.
+  """
+  nodAndShuffle: GmosNodAndShuffleConfigInput
+
+  """
   Parameters that override acquisition defaults.
   """
   acquisition: GmosNorthLongSlitAcquisitionInput
@@ -2672,35 +2793,10 @@ type GmosNorthStatic {
   mosPreImaging: MosPreImaging!
 
   """
-  Nod-and-shuffle configuration.  This is currently not used and will always
-  return null.
+  Nod & shuffle configuration, null when the observation does not nod and
+  shuffle.
   """
   nodAndShuffle: GmosNodAndShuffle
-}
-
-"""
-GMOS North static configuration input parameters
-"""
-input GmosNorthStaticInput {
-  """
-  GMOS North Stage Mode (default to FOLLOW_XY)
-  """
-  stageMode: GmosNorthStageMode
-
-  """
-  GMOS North Detector option (defaults to HAMAMATSU)
-  """
-  detector: GmosNorthDetector
-
-  """
-  Whether this is a MOS pre-imaging observation (defaults to IS_NOT_MOS_PRE_IMAGING)
-  """
-  mosPreImaging: MosPreImaging
-
-  """
-  GMOS Nod And Shuffle configuration.  Warning: Currently not used or stored.
-  """
-  nodAndShuffle: GmosNodAndShuffleInput
 }
 
 """
@@ -3090,6 +3186,12 @@ input GmosSouthLongSlitInput {
   The explicitTelescopeConfigs field may be unset by assigning a null value, or ignored by skipping it altogether
   """
   explicitTelescopeConfigs: SlitTelescopeConfigsInput
+
+  """
+  The nod & shuffle option.  It is turned off by assigning a null value, or
+  ignored by skipping it altogether.
+  """
+  nodAndShuffle: GmosNodAndShuffleConfigInput
 
   """
   Parameters that override acquisition defaults.
@@ -3609,36 +3711,10 @@ type GmosSouthStatic {
   mosPreImaging: MosPreImaging!
 
   """
-  #Nod-and-shuffle configuration
-  Nod-and-shuffle configuration.  This is currently not used and will always
-  return null.
+  Nod & shuffle configuration, null when the observation does not nod and
+  shuffle.
   """
   nodAndShuffle: GmosNodAndShuffle
-}
-
-"""
-GMOS South static configuration input parameters
-"""
-input GmosSouthStaticInput {
-  """
-  GMOS South Stage Mode (defaults to FOLLOW_XYZ)
-  """
-  stageMode: GmosSouthStageMode
-
-  """
-  GMOS South Detector option (defaults to HAMAMATSU)
-  """
-  detector: GmosSouthDetector
-
-  """
-  Whether this is a MOS pre-imaging observation (defaults to IS_NOT_MOS_PRE_IMAGING)
-  """
-  mosPreImaging: MosPreImaging
-
-  """
-  GMOS Nod And Shuffle configuration.  Warning: currently not used or stored.
-  """
-  nodAndShuffle: GmosNodAndShuffleInput
 }
 
 """
@@ -3682,6 +3758,12 @@ type GmosSouthStep {
 input CloneGroupInput {
   groupId: GroupId!
   SET: GroupPropertiesInput
+
+  """
+  Which steps of each cloned observation's stored sequences to copy.  An
+  observation with nothing to copy generates its sequence as usual.
+  """
+  sequence: CloneSequenceMode! = NONE
 }
 
 type CloneGroupResult {
@@ -3701,6 +3783,23 @@ enum GuideState {
   Guiding disabled.
   """
   DISABLED
+}
+
+"""
+What a telescope position is for.  Only object positions count toward the
+exposures an observation requests.  For an observation whose object is the sky
+itself (e.g., a sky calibration) the positions are OBJECT.
+"""
+enum OffsetPurpose {
+  """
+  Observing the object being measured.
+  """
+  OBJECT
+
+  """
+  Observing the sky background, for subtraction.
+  """
+  SKY
 }
 
 """
@@ -4078,16 +4177,6 @@ type Mutation {
   ): RecordDatasetResult!
 
   """
-  Record a new Flamingos 2 visit
-  """
-  recordFlamingos2Visit(
-    """
-    Visit creation parameters
-    """
-    input: RecordFlamingos2VisitInput!
-  ): RecordFlamingos2VisitResult! @deprecated(reason: "Use `recordVisit` instead.")
-
-  """
   Replaces the remaining steps in an execution sequence with the provided
   sequence.  Previously executed (or even partially executed) steps are not
   deleted.  Fails while a step of the sequence is executing, unless
@@ -4098,16 +4187,6 @@ type Mutation {
   ): ReplaceFlamingos2SequenceResult!
 
   """
-  Record a new GMOS North visit
-  """
-  recordGmosNorthVisit(
-    """
-    Visit creation parameters
-    """
-    input: RecordGmosNorthVisitInput!
-  ): RecordGmosNorthVisitResult! @deprecated(reason: "Use `recordVisit` instead.")
-
-  """
   Replaces the remaining steps in an execution sequence with the provided
   sequence.  Previously executed (or even partially executed) steps are not
   deleted.  Fails while a step of the sequence is executing, unless
@@ -4116,26 +4195,6 @@ type Mutation {
   replaceGmosNorthSequence(
     input: ReplaceGmosNorthSequenceInput!
   ): ReplaceGmosNorthSequenceResult!
-
-  """
-  Record a new GMOS South visit
-  """
-  recordGmosSouthVisit(
-    """
-    Visit creation parameters
-    """
-    input: RecordGmosSouthVisitInput!
-  ): RecordGmosSouthVisitResult! @deprecated(reason: "Use `recordVisit` instead.")
-
-  """
-  Record a new IGRINS-2 visit
-  """
-  recordIgrins2Visit(
-    """
-    Visit creation parameters
-    """
-    input: RecordIgrins2VisitInput!
-  ): RecordIgrins2VisitResult! @deprecated(reason: "Use `recordVisit` instead.")
 
   """
   Record a new visit.
@@ -4185,6 +4244,22 @@ type Mutation {
   ): ReplaceGhostSequenceResult!
 
   """
+  Moves a visit, or every visit of an observation, to the current time
+  accounting rules and recomputes its charge right away, unfreezing any whose
+  time accounting was frozen when the rules changed (see
+  `TimeChargeInvoice.frozen`).  A visit that isn't frozen is simply
+  recomputed, which is harmless since its charge already follows its changes.
+  A visit on a newer version of the rules than this service implements (as
+  after a rollback) is left alone and is missing from the result's `visits`.
+  Existing time charge corrections are applied to the recomputed charge, so a
+  correction that compensated for the old rules may need to be revisited.
+  Requires staff (or better) access.
+  """
+  unfreezeTimeAccounting(
+    input: UnfreezeTimeAccountingInput!
+  ): UnfreezeTimeAccountingResult!
+
+  """
   Re-runs the Archive Duplication Search for an observation, replacing its
   stored result with what the Gemini Observatory Archive holds now.
 
@@ -4213,9 +4288,44 @@ type Mutation {
   setAllocations(input: SetAllocationsInput!): SetAllocationsResult!
 
   """
-  Set the name of the guide target for an observation.
+  Sets, or updates, the TAC feedback of a time accounting category for a
+  program.  The program must have a proposal whose status is SUBMITTED.
+
+  For a category that belongs to a partner, the user must be staff or an NGO
+  user of that partner who can read the program.  The partner must have a
+  non-zero time split in the proposal or, when the proposal's call for
+  proposals is of type FAST_TURNAROUND or POOR_WEATHER, be the PI's partner.
+
+  Only staff may set feedback for the other categories, which are limited as
+  follows:
+
+  * CAL, ENG and CFHT never have TAC feedback.
+  * GT and LTP may provide feedback for any proposal.
+  * JP and KECK may provide feedback when the proposal requests time on behalf
+    of Subaru or Keck, respectively.
+  * DD, DS, LP and SV may provide feedback when the proposal's call for
+    proposals is of type DIRECTORS_TIME, DEMO_SCIENCE, LARGE_PROGRAM or
+    SYSTEM_VERIFICATION, respectively.
+
+  Recommended times do not change observation science bands, which follow the
+  allocations once the proposal is accepted.
   """
-  setGuideTargetName(input: SetGuideTargetNameInput!): SetGuideTargetNameResult!
+  setTacFeedback(input: SetTacFeedbackInput!): TacFeedbackResult!
+
+  """
+  Deletes the TAC feedback of a time accounting category for a program, along
+  with the allocations that carry its recommended times.  The program must have
+  a proposal whose status is SUBMITTED.  For a category that belongs to a
+  partner, the user must be staff or an NGO user of that partner who can read
+  the program.  Only staff may delete feedback for the other categories.
+  """
+  deleteTacFeedback(input: DeleteTacFeedbackInput!): DeleteTacFeedbackResult!
+
+  """
+  Select by hand the guide target of an observation, a catalog star or one of
+  its own targets, or return it to automatic selection.
+  """
+  setGuideTarget(input: SetGuideTargetInput!): SetGuideTargetResult!
 
   "Set the program reference."
   setProgramReference(
@@ -4247,7 +4357,13 @@ type Mutation {
   """
   regenerateProposalSummaries(input: RegenerateProposalSummariesInput!): RegenerateProposalSummariesResult!
 
-  "Set the proposal status."
+  """
+  Set the proposal status.  NGO users may not set the proposal status.
+
+  When the proposal is accepted, observations without a science band are given
+  the program's only allocated band, if it has just one, and a warning lists
+  observations whose band has no time allocated, as for `setAllocations`.
+  """
   setProposalStatus(input: SetProposalStatusInput!): SetProposalStatusResult!
 
   """
@@ -4292,6 +4408,21 @@ type Mutation {
     """
     input: UpdateGroupsInput!
   ): UpdateGroupsResult!
+
+  """
+  Accepts one violation of a group's constraints, so that it no longer counts
+  against the group.  The violation must have happened: it must be one the
+  group's progress lists among its `violations`.  Anyone who may edit the
+  group may waive its violations.
+  """
+  waiveGroupConstraint(input: WaiveGroupConstraintInput!): WaiveGroupConstraintResult!
+
+  """
+  Revokes a waiver, so that its violation counts against the group again.  The
+  waiver is kept, recording who revoked it, when and why.  Anyone who may edit
+  the group may revoke its waivers.
+  """
+  revokeGroupConstraintWaiver(input: RevokeGroupConstraintWaiverInput!): RevokeGroupConstraintWaiverResult!
 
   """
   Updates existing observations
@@ -4787,18 +4918,20 @@ type TelescopeConfigGenerator {
   random:     RandomTelescopeConfigGenerator
   spiral:     SpiralTelescopeConfigGenerator
   uniform:    UniformTelescopeConfigGenerator
+  fixedGrid:  FixedGridTelescopeConfigGenerator
 }
 
 """
 An offset generator is specified by defining one of the `enumerated`, `random`,
-`spiral` or `uniform` options.  If none are defined, the generator type will be
-`NONE`.
+`spiral`, `uniform` or `fixedGrid` options.  If none are defined, the generator
+type will be `NONE`.
 """
 input TelescopeConfigGeneratorInput {
   enumerated: EnumeratedTelescopeConfigGeneratorInput
   random:     RandomTelescopeConfigGeneratorInput
   spiral:     SpiralTelescopeConfigGeneratorInput
   uniform:    UniformTelescopeConfigGeneratorInput
+  fixedGrid:  FixedGridTelescopeConfigGeneratorInput
 }
 
 enum TelescopeConfigGeneratorType {
@@ -4806,7 +4939,8 @@ enum TelescopeConfigGeneratorType {
   ENUMERATED,
   RANDOM,
   SPIRAL,
-  UNIFORM
+  UNIFORM,
+  FIXED_GRID
 }
 
 """
@@ -4821,7 +4955,8 @@ type EnumeratedTelescopeConfigGenerator {
 
 input EnumeratedTelescopeConfigGeneratorInput {
   # TelescopeConfigInput groups an offset position with a guide state (guided or not guided).
-  # Not-guided offsets are intended for sky positions.
+  # Not-guided offsets are intended for sky positions.  A position's purpose is that of its
+  # list (object or sky offsets), so `explicitPurpose` may not be given.
   values: [TelescopeConfigInput!]!
 }
 
@@ -4863,6 +4998,33 @@ input SpiralTelescopeConfigGeneratorInput {
 }
 
 """
+Input parameters for unfreezing time accounting.  Select one of
+`observationId` or `observationReference` to unfreeze every visit of an
+observation, or `visitId` to unfreeze just that visit.
+"""
+input UnfreezeTimeAccountingInput {
+  observationId: ObservationId
+  observationReference: ObservationReferenceLabel
+  visitId: VisitId
+}
+
+"""
+The result of unfreezing time accounting.
+"""
+type UnfreezeTimeAccountingResult {
+  "The observation whose time accounting was unfrozen, or the visit's observation."
+  observation: Observation!
+
+  """
+  The visits that were moved to the current time accounting rules and
+  recomputed, in visit id order.  A visit on a newer version of the rules than
+  this service implements (as after a rollback) is left alone and doesn't
+  appear, so this may be empty.
+  """
+  visits: [Visit!]!
+}
+
+"""
 Defines a region of the sky using two corners.  Exposures are
 then distributed across this region as evenly as possible.
 """
@@ -4878,6 +5040,42 @@ The number of points is determined by integration time calculator results.
 input UniformTelescopeConfigGeneratorInput {
   cornerA: OffsetInput!
   cornerB: OffsetInput!
+}
+
+enum FixedGridShape {
+  TWO_BY_TWO
+  THREE_BY_THREE
+}
+
+"""
+A fixed 2×2 or 3×3 grid of offsets spaced by `stepP` and `stepQ` around
+`center`.  The center comes first when `includeCenter` is set, then the outer
+ring clockwise from the largest p and q corner.  If the integration time
+calculator prescribes more steps than grid positions the pattern repeats; if
+fewer, it is truncated.
+"""
+type FixedGridTelescopeConfigGenerator {
+  shape: FixedGridShape!
+  stepP: Angle!
+  stepQ: Angle!
+  center: Offset!
+  includeCenter: Boolean!
+}
+
+input FixedGridTelescopeConfigGeneratorInput {
+  shape: FixedGridShape!
+
+  "Grid spacing in p.  Must be positive."
+  stepP: AngleInput!
+
+  "Grid spacing in q.  Must be positive."
+  stepQ: AngleInput!
+
+  "Center of the grid.  Defaults to (0, 0)."
+  center: OffsetInput
+
+  "Whether the center is observed first.  Defaults to false."
+  includeCenter: Boolean
 }
 
 """
@@ -5006,6 +5204,15 @@ type PartnerSplit {
 
   "Percentage of requested time that should be associated with the partner."
   percent: IntPercent!
+
+  """
+  The partner lead: the investigator the partner contacts during ITAC.  Each
+  partner with requested time needs a lead before the proposal can be submitted.
+  The lead is an investigator affiliated with the partner, and the PI is always
+  the lead of the PI's own partner (a non-partner PI leads US).  Null until a
+  lead is assigned, and always null for a partner without requested time.
+  """
+  lead: ProgramUser
 }
 
 """
@@ -5017,6 +5224,16 @@ input PartnerSplitInput {
 
   "Percentage of requested time that should be associated with the partner."
   percent: IntPercent!
+
+  """
+  The partner lead, which must be an investigator affiliated with the partner
+  (and must be the PI for the PI's own partner).  When omitted, the current
+  lead is kept while still eligible.  When null, the current lead is discarded.
+  Either way, a lead that needs no choice is assigned automatically: the PI for
+  the PI's own partner, and otherwise the only eligible investigator.  Ignored
+  for a partner without requested time.
+  """
+  leadId: ProgramUserId
 }
 
 """
@@ -5252,6 +5469,12 @@ type ProgramUser {
   This property is only meaningful for classical proposals.
   """
   classicalVisitor: Boolean!
+
+  """
+  Whether this investigator is the partner lead for their partner (see
+  `PartnerSplit.lead`).
+  """
+  isPartnerLead: Boolean!
 
   """
   Name created preferentially from the fields of the preferred profile, falling back
@@ -5992,70 +6215,6 @@ type RecordVisitResult {
 }
 
 """
-Input parameters for creating a new GmosNorthVisit
-"""
-input RecordGmosNorthVisitInput {
-  observationId: ObservationId!
-  gmosNorth: GmosNorthStaticInput!
-
-  """
-  Time the visit was created, if the client wishes to supply it.  When omitted,
-  the time the visit is recorded by the ODB is used instead.  A supplied time
-  outside the acceptable range is rejected.
-  """
-  time: Timestamp
-
-  """
-  Idempotency key, if any.  The IdempotencyKey may be provided by clients when
-  the visit is created and is used to enable problem-free retry in the case of
-  failure.
-  """
-  idempotencyKey: IdempotencyKey
-}
-
-"""
-The result of recording a GmosNorth visit.
-"""
-type RecordGmosNorthVisitResult {
-  """
-  The newly added visit record itself.
-  """
-  visit: Visit!
-}
-
-"""
-Input parameters for creating a new GmosSouthVisit
-"""
-input RecordGmosSouthVisitInput {
-  observationId: ObservationId!
-  gmosSouth: GmosSouthStaticInput!
-
-  """
-  Time the visit was created, if the client wishes to supply it.  When omitted,
-  the time the visit is recorded by the ODB is used instead.  A supplied time
-  outside the acceptable range is rejected.
-  """
-  time: Timestamp
-
-  """
-  Idempotency key, if any.  The IdempotencyKey may be provided by clients when
-  the visit is created and is used to enable problem-free retry in the case of
-  failure.
-  """
-  idempotencyKey: IdempotencyKey
-}
-
-"""
-The result of recording a GmosSouth visit.
-"""
-type RecordGmosSouthVisitResult {
-  """
-  The newly added visit record itself.
-  """
-  visit: Visit!
-}
-
-"""
 Input parameters for re-running the Archive Duplication Search.  Select one of
 `observationId` or `observationReference`.
 """
@@ -6251,6 +6410,16 @@ input ObservingModeInput @oneOf {
   igrins2LongSlit: Igrins2LongSlitInput
 
   """
+  The scorpioImaging field must be either specified or skipped altogether.  It cannot be unset with a null value.
+  """
+  scorpioImaging: ScorpioImagingInput
+
+  """
+  The scorpioLongSlit field must be either specified or skipped altogether.  It cannot be unset with a null value.
+  """
+  scorpioLongSlit: ScorpioLongSlitInput
+
+  """
   A visiting instrument mode. It cannot be unset with a null value.
   """
   visitor: VisitorInput
@@ -6325,6 +6494,36 @@ type DaytimeCalibration {
   rows (or enter the sequence by hand).
   """
   calibrationSets: [CalibrationSet!]!
+
+  """
+  GHOST settings, null for any other instrument.
+  """
+  ghost: DaytimeCalibrationGhost
+
+  """
+  GNIRS settings, null for any other instrument.
+  """
+  gnirs: DaytimeCalibrationGnirs
+}
+
+"""
+GNIRS settings of a daytime calibration, shared by all its calibration sets.
+"""
+type DaytimeCalibrationGnirs {
+  """
+  Well depth of the sequence.  It also selects the Smart GCAL rows.
+  """
+  wellDepth: GnirsWellDepth!
+}
+
+"""
+GHOST settings of a daytime calibration, shared by all its calibration sets.
+"""
+type DaytimeCalibrationGhost {
+  """
+  Resolution mode of the sequence.  It also selects the Smart GCAL rows.
+  """
+  resolutionMode: GhostResolutionMode!
 }
 
 """
@@ -6340,11 +6539,46 @@ input DaytimeCalibrationInput {
 
   """
   Calibration sets, in order.  On an edit the whole list is replaced; omit it
-  to keep the existing rows.  Rows may only be set for GMOS_NORTH, GMOS_SOUTH
-  and FLAMINGOS2, and are rejected once the sequence has been materialized
-  (first visit or a hand edit).
+  to keep the existing rows.  Rows are rejected once the sequence has been
+  materialized (first visit or a hand edit).
   """
   calibrationSets: [CalibrationSetInput!]
+
+  """
+  GHOST settings.  Only allowed when the instrument is GHOST.
+  """
+  ghost: DaytimeCalibrationGhostInput
+
+  """
+  GNIRS settings.  Only allowed when the instrument is GNIRS.
+  """
+  gnirs: DaytimeCalibrationGnirsInput
+}
+
+"""
+GNIRS settings of a daytime calibration.
+"""
+input DaytimeCalibrationGnirsInput {
+  """
+  Well depth, SHALLOW when never set.  Omit it to keep the current value; it
+  may not be null.  It is frozen once the sequence has been materialized
+  (first visit or a hand edit), and once the sequence has atoms every edit of
+  the mode is rejected, even one that changes nothing.
+  """
+  wellDepth: GnirsWellDepth
+}
+
+"""
+GHOST settings of a daytime calibration.
+"""
+input DaytimeCalibrationGhostInput {
+  """
+  Resolution mode, STANDARD when never set.  Omit it to keep the current
+  value; it may not be null.  It is frozen once the sequence has been
+  materialized (first visit or a hand edit), and once the sequence has atoms
+  every edit of the mode is rejected, even one that changes nothing.
+  """
+  resolutionMode: GhostResolutionMode
 }
 
 """
@@ -6367,18 +6601,22 @@ enum CalibrationSetType {
 """
 One row of a daytime calibration: a kind, an exposure count, the GCAL
 configuration (flats and arcs only) and one instrument setup.  The generator
-expands it into one atom: `count` identical DAY_CAL steps for a manual kind,
-the steps the Smart GCAL lookup returns for a smart kind.
+expands it into steps of the daytime calibration's single atom: `count`
+identical DAY_CAL steps for a manual kind, the steps the Smart GCAL lookup
+returns for a smart kind.  A smart kind whose
+lookup finds no mapping is left out and reported as MISSING_SMART_GCAL.
 """
 type CalibrationSet {
   kind: CalibrationSetType!
 
   """
   Steps this set contributes to the sequence: `explicitCount` for a manual
-  step, the number of steps the Smart GCAL lookup returns for a smart step, or
-  null when the lookup finds no mapping for the setup.
+  step, the number of steps the Smart GCAL lookup returns for a smart step
+  (zero when the setup is marked as having no calibration), or null when the
+  lookup finds no mapping for the setup.  A smart set that contributes no
+  steps is left out of the sequence.
   """
-  count: PosInt
+  count: NonNegInt
 
   """
   Exposures requested for this setup, as given on input.  Always present for
@@ -6411,6 +6649,16 @@ type CalibrationSet {
   IGRINS-2 setup, when the instrument is IGRINS-2.
   """
   igrins2: Igrins2Dynamic
+
+  """
+  GNIRS setup, when the instrument is GNIRS.
+  """
+  gnirs: GnirsDynamic
+
+  """
+  GHOST setup, when the instrument is GHOST.
+  """
+  ghost: GhostDynamic
 }
 
 """
@@ -6459,6 +6707,10 @@ input CalibrationSetInput {
   flamingos2: Flamingos2DynamicInput
 
   igrins2: Igrins2DynamicInput
+
+  gnirs: GnirsDynamicInput
+
+  ghost: GhostDynamicInput
 }
 
 """
@@ -6548,6 +6800,18 @@ type SetAllocationsResult {
   allocations: [Allocation!]!
 }
 
+"""
+Sets or updates the TAC feedback of a single time accounting category for a
+program, subject to the rules described on the `setTacFeedback` mutation. One of
+programId, programReference or proposalReference is required. (If two or more are provided, they must refer to the same program.)
+"""
+input SetTacFeedbackInput {
+  programId: ProgramId
+  proposalReference: ProposalReferenceLabel
+  programReference: ProgramReferenceLabel
+  tacFeedback: TacFeedbackInput!
+}
+
 type SetupTime {
   """
   Full setup time estimate, including slew, configuration and target acquisition
@@ -6561,27 +6825,90 @@ type SetupTime {
 }
 
 """
-Input parameters for setting the guide star name for an observation.
-Identify the observation to clone by specifying either its id or reference.  If
-both are specified, they must refer to the same observation.  If neither is
-specified, an error will be returned.
+The guide target selected by hand for an observation. Exactly one field is set.
 """
-input SetGuideTargetNameInput {
+type GuideTargetSelection {
+  """
+  The catalog name of the selected star, for example "Gaia DR3 123". The name
+  carries the catalog and its release.
+  """
+  catalogName: NonEmptyString
+
+  """
+  Set when the observation guides on one of its own targets. Today these are its
+  science targets, sidereal or non-sidereal, usable behind Altair, where the
+  AOWFS guides on axis.
+  """
+  observationTarget: ObservationGuideTargetSelection
+}
+
+"""
+The observation target an observation guides on.
+"""
+type ObservationGuideTargetSelection {
+  """
+  The id of the target, or null for the observation's only science target.
+  Without an id the selection is an error when the guide star is resolved if the
+  observation has more than one science target. An id that is not one of the
+  observation's science targets makes the selection unusable.
+  """
+  targetId: TargetId
+}
+
+"""
+The guide target to select for an observation. Exactly one of the fields must
+be set.
+"""
+input GuideTargetSelectionInput @oneOf {
+  """
+  The catalog name of the guide star, for example "Gaia DR3 123". The name
+  carries the catalog and its release. Gaia DR3 is the only catalog accepted for
+  now: the name must satisfy the regular expression "^Gaia DR3 (-?\d+)$".
+  """
+  catalogName: NonEmptyString
+
+  """
+  Guide on one of the observation's own targets. Today these are its science
+  targets, sidereal or non-sidereal, usable behind Altair, where the AOWFS
+  guides on axis.
+  """
+  observationTarget: ObservationGuideTargetSelectionInput
+}
+
+"""
+The observation target an observation should guide on.
+"""
+input ObservationGuideTargetSelectionInput {
+  """
+  The id of the target. Omit it when the observation has a single science
+  target: without an id the selection is an error when the guide star is
+  resolved if the observation has more than one science target. An id that is
+  not one of the observation's science targets makes the selection unusable.
+  """
+  targetId: TargetId
+}
+
+"""
+Input parameters for selecting the guide target of an observation.
+Identify the observation by specifying either its id or reference.  If both are
+specified, they must refer to the same observation.  If neither is specified,
+an error will be returned.
+"""
+input SetGuideTargetInput {
   observationId: ObservationId
   observationReference: ObservationReferenceLabel
 
   """
-  The name of the guide star. This must satisfy the regular expression "^Gaia DR3 (-?\d+)$" where the
-  numeric part is the Gaia source_id. Omit or set to null to delete the
-  selection and return to automatic guide star selection.
+  The guide target to select. Omit or set to null to delete the selection and
+  return to automatic guide target selection.
   """
-  targetName: NonEmptyString
+  guideTarget: GuideTargetSelectionInput
 }
 
 """
-The result of setting the guide target name for an observation.
+The result of selecting the guide target of an observation.
 """
-type SetGuideTargetNameResult {
+type SetGuideTargetResult {
   observation: Observation
 }
 
@@ -7415,6 +7742,12 @@ input TargetEnvironmentInput {
   Overrides the guide probe that the automatic guide star search uses. The
   probe must be usable by the observing mode. Assign null to clear the
   override and fall back to the default probe for the mode and target type.
+  Assign UNGUIDED to take the observation without a guide star; guiding set on
+  offsets and steps is kept and applies again once a probe is chosen.  There
+  are two exceptions.  A sequence is read with guiding disabled, so a sequence
+  that is read and written back while the observation is unguided is stored
+  with guiding disabled, and stays so when a probe is chosen.  A step executed
+  while the observation is unguided is recorded with guiding disabled.
   """
   explicitGuideProbe: GuideProbe
 
@@ -7448,6 +7781,38 @@ type TelescopeConfig {
   Guide State (whether guiding is enabled for this step)
   """
   guiding: GuideState!
+
+  """
+  What the position is for: observing the object or the sky.  Only object
+  positions count toward the exposures an observation requests.
+  """
+  purpose: OffsetPurpose!
+}
+
+"""
+A user-specified telescope position in an observation's offset pattern.  The
+purpose may be left unspecified, in which case it is derived from the
+instrument geometry: a position is on the object when the target falls inside
+(or on the edge of) the slit or IFU field.  This applies to IGRINS-2, GNIRS,
+Flamingos 2 and SCORPIO; other modes (e.g., GMOS, GHOST) treat a position with
+no explicit purpose as on the object.
+"""
+type TelescopeConfigSpec {
+  """
+  Offset
+  """
+  offset: Offset!
+
+  """
+  Guide State (whether guiding is enabled at this position)
+  """
+  guiding: GuideState!
+
+  """
+  The purpose, if specified explicitly.  Null when it is derived (see
+  `TelescopeConfigSpec`).
+  """
+  explicitPurpose: OffsetPurpose
 }
 
 """
@@ -7460,9 +7825,20 @@ input TelescopeConfigInput {
   offset: OffsetInput
 
   """
-  Whether guiding is enabled for this step (defaults to 'ENABLED').
+  Whether guiding is enabled for this step.  Defaults to 'DISABLED' when
+  `explicitPurpose` is SKY and to 'ENABLED' otherwise.
   """
   guiding: GuideState
+
+  """
+  What the position is for.  When omitted it is derived from the instrument
+  geometry: on the object when the target falls inside (or on the edge of) the
+  slit or IFU field, otherwise on the sky.  Modes without a modeled science
+  aperture (e.g., GMOS, GHOST) treat an omitted purpose as OBJECT.  GMOS
+  spectroscopy (long slit, MOS and IFU) does not support SKY positions yet and
+  rejects them.
+  """
+  explicitPurpose: OffsetPurpose
 }
 
 """
@@ -7752,6 +8128,18 @@ input UpdateGroupsInput {
   Caps the number of results returned to the given value (if additional datasets match the WHERE clause they will be updated but not returned).
   """
   LIMIT: NonNegInt
+
+  """
+  When SET changes existence, also apply it to everything under each matched
+  group, at any depth: sub-groups and observations.  Deleting fails, changing
+  nothing, if an observation under a matched group can no longer be deleted
+  (for example it has started executing), or if one of their calibrations is
+  protected from deletion.  Restoring restores every deleted element under the
+  group, including ones deleted before the group was.  Calibration groups and
+  calibrations are not changed: they are removed afterwards, as when their
+  science observation is deleted.  Ignored when SET does not change existence.
+  """
+  cascade: Boolean! = false
 }
 
 type UpdateGroupsResult {
@@ -8162,56 +8550,6 @@ type Angle {
   Angle in DD:MM:SS
   """
   dms: String!
-}
-
-type AsterismGroup {
-  program: Program!
-
-  """
-  Observations associated with the common value
-  """
-  observations(
-    """
-    Set to true to include deleted values
-    """
-    includeDeleted: Boolean! = false
-
-    """
-    Starts the result set at (or after if not existent) the given observation id. The id is unique.
-    """
-    OFFSET: ObservationId @deprecated(reason: "Use `OFFSET_AT` instead.")
-
-    "Starts the result set at the given observation id, or at the next one if it does not exist."
-    OFFSET_AT: ObservationId
-
-    "Starts the result set after the given observation id."
-    OFFSET_AFTER: ObservationId
-
-    """
-    Limits the result to at most this number of matches (but never more than 1000).
-    """
-    LIMIT: NonNegInt
-  ): ObservationSelectResult!
-
-  """
-  Commonly held value across the observations
-  """
-  asterism: [Target!]!
-}
-
-"""
-The matching asterismGroup results, limited to a maximum of 1000 entries.
-"""
-type AsterismGroupSelectResult {
-  """
-  Matching asterismGroups up to the return size limit of 1000
-  """
-  matches: [AsterismGroup!]!
-
-  """
-  `true` when there were additional matches that were not returned.
-  """
-  hasMore: Boolean!
 }
 
 """
@@ -9043,6 +9381,16 @@ enum ObservingModeType {
   MAROON_X
 
   """
+  ObservingModeType ScorpioImaging
+  """
+  SCORPIO_IMAGING
+
+  """
+  ObservingModeType ScorpioLongSlit
+  """
+  SCORPIO_LONG_SLIT
+
+  """
   ObservingModeType VisitorNorth
   """
   VISITOR_NORTH
@@ -9117,59 +9465,6 @@ type ConstraintSet {
   Either air mass range or elevation range
   """
   elevationRange: ElevationRange!
-}
-
-type ConstraintSetGroup {
-  """
-  Observations associated with the common value
-  """
-  observations(
-    """
-    Set to true to include deleted values
-    """
-    includeDeleted: Boolean! = false
-
-    """
-    Starts the result set at (or after if not existent) the given observation id. The id is unique.
-    """
-    OFFSET: ObservationId @deprecated(reason: "Use `OFFSET_AT` instead.")
-
-    "Starts the result set at the given observation id, or at the next one if it does not exist."
-    OFFSET_AT: ObservationId
-
-    "Starts the result set after the given observation id."
-    OFFSET_AFTER: ObservationId
-
-    """
-    Limits the result to at most this number of matches (but never more than 1000).
-    """
-    LIMIT: NonNegInt
-  ): ObservationSelectResult!
-
-  """
-  Commonly held value across the observations
-  """
-  constraintSet: ConstraintSet!
-
-  """
-  Link back to program.
-  """
-  program: Program!
-}
-
-"""
-The matching constraintSetGroup results, limited to a maximum of 1000 entries.
-"""
-type ConstraintSetGroupSelectResult {
-  """
-  Matching constraintSetGroups up to the return size limit of 1000
-  """
-  matches: [ConstraintSetGroup!]!
-
-  """
-  `true` when there were additional matches that were not returned.
-  """
-  hasMore: Boolean!
 }
 
 """
@@ -9749,6 +10044,18 @@ type Execution {
   digest: CalculatedExecutionDigest
 
   """
+  The science sequence's steps of type SCIENCE that have been executed, by
+  outcome.  Calculated along with the `digest`, so that the executed count goes
+  with the remaining count in `digest.value.science.steps.science`: progress
+  through the sequence is `total` executed out of `total` plus remaining.
+  Acquisition steps and calibration steps (such as flats and arcs) are not
+  counted.  Observations without a sequence (for example visitor instrument
+  observations) have no executed steps.  Null, like `digest`, only if the
+  background calculation has no entry for the observation.
+  """
+  executedSteps: CalculatedExecutedSteps
+
+  """
   Determines the execution state as a whole of this observation.
   """
   executionState: ExecutionState!
@@ -9945,6 +10252,12 @@ type ExecutionConfig {
   """
   igrins2: Igrins2ExecutionConfig
 
+  """
+  SCORPIO execution config.  This will be null unless the `instrument` is
+  `SCORPIO`.
+  """
+  scorpio: ScorpioExecutionConfig
+
 }
 
 """
@@ -10129,6 +10442,38 @@ type CalibrationEstimate {
 }
 
 """
+Steps that have been executed, by outcome.  A step counts once it has
+finished, however it finished.
+"""
+type ExecutedSteps {
+  """
+  Steps that completed or were stopped, and none of whose datasets has been
+  marked USABLE or FAIL (datasets not yet assessed count as passing).
+  """
+  successful: NonNegInt!
+
+  """
+  Steps that were aborted or abandoned, or that have a dataset marked USABLE or
+  FAIL.
+  """
+  unsuccessful: NonNegInt!
+
+  "All executed steps: `successful` plus `unsuccessful`."
+  total: NonNegInt!
+}
+
+"""
+Wraps ExecutedSteps with the background calculation state.
+"""
+type CalculatedExecutedSteps {
+  "Background calculation state, shared with the execution digest."
+  calculationState: CalculationState!
+
+  "The executed steps themselves."
+  value: ExecutedSteps!
+}
+
+"""
 Wraps an ExecutionDigest with the background calculation state.
 """
 type CalculatedExecutionDigest {
@@ -10210,104 +10555,6 @@ type Flamingos2Static {
   """
   useElectronicOffsetting: Boolean!
 
-}
-
-"""
-Flamingos 2 static configuration input parameters
-"""
-input Flamingos2StaticInput {
-
-  """
-  Whether this is a MOS pre-imaging observation (defaults to IS_NOT_MOS_PRE_IMAGING)
-  """
-  mosPreImaging: MosPreImaging
-
-  """
-  Whether to use electronic offsetting (defaults to false)
-  """
-  useElectronicOffsetting: Boolean
-
-}
-
-"""
-Input parameters for creating a new Flamingos 2 Visit
-"""
-input RecordFlamingos2VisitInput {
-  observationId: ObservationId!
-  flamingos2:    Flamingos2StaticInput!
-
-  """
-  Time the visit was created, if the client wishes to supply it.  When omitted,
-  the time the visit is recorded by the ODB is used instead.  A supplied time
-  outside the acceptable range is rejected.
-  """
-  time: Timestamp
-
-  """
-  Idempotency key, if any.  The IdempotencyKey may be provided by clients when
-  the visit is created and is used to enable problem-free retry in the case of
-  failure.
-  """
-  idempotencyKey: IdempotencyKey
-}
-
-"""
-Result for recordFlamingos2Visit mutation.
-"""
-type RecordFlamingos2VisitResult {
-  """
-  The newly added visit record itself.
-  """
-  visit: Visit!
-}
-
-"""
-IGRINS-2 static configuration input parameters
-"""
-input Igrins2StaticInput {
-
-  """
-  Whether to save SVC images (defaults to false)
-  """
-  saveSVCImages: Boolean
-
-  """
-  Offset mode (defaults to NOD_ALONG_SLIT)
-  """
-  offsetMode: SlitOffsetMode
-
-}
-
-"""
-Input parameters for creating a new IGRINS-2 Visit
-"""
-input RecordIgrins2VisitInput {
-  observationId: ObservationId!
-  igrins2:       Igrins2StaticInput!
-
-  """
-  Time the visit was created, if the client wishes to supply it.  When omitted,
-  the time the visit is recorded by the ODB is used instead.  A supplied time
-  outside the acceptable range is rejected.
-  """
-  time: Timestamp
-
-  """
-  Idempotency key, if any.  The IdempotencyKey may be provided by clients when
-  the visit is created and is used to enable problem-free retry in the case of
-  failure.
-  """
-  idempotencyKey: IdempotencyKey
-}
-
-"""
-Result for recordIgrins2Visit mutation.
-"""
-type RecordIgrins2VisitResult {
-  """
-  The newly added visit record itself.
-  """
-  visit: Visit!
 }
 
 """
@@ -10868,9 +11115,11 @@ input Flamingos2CustomMaskInput {
   attachmentId: AttachmentId
 
   """
-  Custom mask slit width
+  Custom mask slit width.  A daytime calibration set may leave it out: it is
+  then the allowed width nearest the mean width of the mask's science slits.
+  Required everywhere else.
   """
-  slitWidth: Flamingos2CustomSlitWidth!
+  slitWidth: Flamingos2CustomSlitWidth
 }
 
 """
@@ -10935,11 +11184,6 @@ enum Flamingos2Disperser {
 Flamingos2 Filter
 """
 enum Flamingos2Filter {
-  """
-  Flamingos2Filter Y (1.02 um)
-  """
-  Y
-
   """
   Flamingos2Filter J (1.25 um)
   """
@@ -11029,6 +11273,11 @@ enum Flamingos2Fpu {
   Flamingos2Fpu 8-Pixel Long Slit
   """
   LONG_SLIT_8
+
+  """
+  Flamingos2Fpu Blank Mask
+  """
+  BLANK_MASK
 }
 
 """
@@ -11241,6 +11490,19 @@ type Flamingos2LongSlitAcquisition {
   """
   exposureTimeMode: ExposureTimeMode!
 
+  """
+  An explicitly specified acquisition type (if any). When null, the ITC
+  classifies the target: BRIGHT when it reaches a signal-to-noise of 10 in a
+  total exposure time of at most 2 seconds, FAINT otherwise.
+  """
+  explicitAcquisitionType: Flamingos2AcquisitionType
+
+  """
+  Where the sky frames of a FAINT acquisition are taken. Present exactly when
+  `explicitAcquisitionType` is FAINT.
+  """
+  skyOffset: Offset
+
 }
 
 """
@@ -11383,6 +11645,18 @@ input Flamingos2LongSlitAcquisitionInput {
   """
   exposureTimeMode: ExposureTimeModeInput
 
+  """
+  An explicit acquisition type to use instead of the automatic one. It may be
+  unset by assigning a null value, or ignored by skipping it altogether.
+  """
+  explicitAcquisitionType: Flamingos2AcquisitionType
+
+  """
+  Where the sky frames of a FAINT acquisition are taken. Required when
+  `explicitAcquisitionType` is FAINT and not allowed otherwise.
+  """
+  skyOffset: OffsetInput
+
 }
 
 """
@@ -11479,6 +11753,18 @@ type Flamingos2MosAcquisition {
   """
   exposureTimeMode: ExposureTimeMode!
 
+  """
+  An explicitly specified acquisition type (if any). When null, the acquisition
+  is FAINT: the brightness of the mask's acquisition stars is unknown.
+  """
+  explicitAcquisitionType: Flamingos2AcquisitionType
+
+  """
+  Where the sky frames of a FAINT acquisition are taken. Present exactly when
+  `explicitAcquisitionType` is FAINT.
+  """
+  skyOffset: Offset
+
 }
 
 """
@@ -11502,6 +11788,18 @@ input Flamingos2MosAcquisitionInput {
   default is 5 seconds with a count of 1.
   """
   exposureTimeMode: ExposureTimeModeInput
+
+  """
+  An explicit acquisition type to use instead of the automatic one. It may be
+  unset by assigning a null value, or ignored by skipping it altogether.
+  """
+  explicitAcquisitionType: Flamingos2AcquisitionType
+
+  """
+  Where the sky frames of a FAINT acquisition are taken. Required when
+  `explicitAcquisitionType` is FAINT and not allowed otherwise.
+  """
+  skyOffset: OffsetInput
 
 }
 
@@ -12337,7 +12635,7 @@ type Igrins2SvcConfig {
   exposure: TimeSpan!
 
   """
-  Default SVC exposure time (3.08 s).
+  Default SVC exposure time (1.63 s).
   """
   defaultExposure: TimeSpan!
 
@@ -12349,19 +12647,19 @@ type Igrins2SvcConfig {
   """
   Effective SVC telescope configs (explicit override coalesced with the default).
   """
-  telescopeConfigs: [TelescopeConfig!]!
+  telescopeConfigs: [TelescopeConfigSpec!]!
 
   """
   Default SVC telescope configs: the p-offset dither (0,0) and (5,0) arcsec,
   both guided.
   """
-  defaultTelescopeConfigs: [TelescopeConfig!]!
+  defaultTelescopeConfigs: [TelescopeConfigSpec!]!
 
   """
   Optional explicitly specified SVC telescope configs. If set they override the
   default.
   """
-  explicitTelescopeConfigs: [TelescopeConfig!]
+  explicitTelescopeConfigs: [TelescopeConfigSpec!]
 
 }
 
@@ -12747,7 +13045,7 @@ type GnirsSpectroscopyIfu {
   Telescope configs (full p/q offsets). Unlike the long slit these have no derived
   default: they are seeded from the FPU at creation and then edited in place.
   """
-  telescopeConfigs: [TelescopeConfig!]!
+  telescopeConfigs: [TelescopeConfigSpec!]!
 }
 
 """
@@ -12857,7 +13155,7 @@ type GnirsIfu {
   Telescope configs (full p/q offsets). Unlike the long slit these have no derived
   default: they are seeded from the FPU at creation and then edited in place.
   """
-  telescopeConfigs: [TelescopeConfig!]!
+  telescopeConfigs: [TelescopeConfigSpec!]!
 
   filter: GnirsFilter!
   initialFilter: GnirsFilter!
@@ -12904,6 +13202,12 @@ Telescope configuration along the slit: a single `q` offset plus guide state.
 type TelescopeConfigAlongSlit {
   q: OffsetQ!
   guiding: GuideState!
+
+  """
+  The purpose, if specified explicitly.  Null when it is derived from the
+  slit geometry.
+  """
+  explicitPurpose: OffsetPurpose
 }
 
 """
@@ -12913,12 +13217,20 @@ A list of telescope configurations associated with a slit. The discriminant
 type SlitTelescopeConfigs {
   offsetMode: SlitOffsetMode!
   alongSlit: [TelescopeConfigAlongSlit!]
-  toSky: [TelescopeConfig!]
+  toSky: [TelescopeConfigSpec!]
 }
 
 input TelescopeConfigAlongSlitInput {
   q: OffsetComponentInput!
   guiding: GuideState!
+
+  """
+  What the position is for.  When omitted it is derived from the slit
+  geometry: on the object when the target stays within (or on the edge of) the
+  slit.  Modes without a modeled slit (e.g., GMOS) treat an omitted purpose as
+  OBJECT.  GMOS long slit does not support SKY positions yet and rejects them.
+  """
+  explicitPurpose: OffsetPurpose
 }
 
 input SlitTelescopeConfigsInput @oneOf {
@@ -13269,18 +13581,17 @@ enum GmosAmpReadMode {
 }
 
 """
-GMOS Long Slit Acquisition ROI options.
+GMOS IFU Acquisition ROI options.
 """
 enum GmosIfuAcquisitionRoi {
 
   """
-  Imaging step uses CCD2, steps through the IFU use Full Frame.  The default for science.
+  Imaging step uses CCD2, steps through the IFU use Full Frame.  The default.
   """
   CCD2_FULL_FRAME
 
   """
-  Imaging step uses Central Stamp, steps through the IFU use Full Frame.  The default for
-  spectrophotometric standards.
+  Imaging step uses Central Stamp, steps through the IFU use Full Frame.
   """
   STAMP_FULL_FRAME
 
@@ -13338,7 +13649,8 @@ enum GmosNorthIfuFpu {
 }
 
 """
-See `GmosNorthIfuFpu`.  The apertures are the same at both sites.
+See `GmosNorthIfuFpu`.  The South also has nod & shuffle apertures, which are
+not accepted yet.
 """
 enum GmosSouthIfuFpu {
   """
@@ -13355,6 +13667,21 @@ enum GmosSouthIfuFpu {
   The right pseudo-slit alone, covering half the field.
   """
   ONE_SLIT_RED
+
+  """
+  Both nod & shuffle pseudo-slits, covering a 5" x 5" target field.
+  """
+  NS_TWO_SLITS
+
+  """
+  The left nod & shuffle pseudo-slit alone, covering half the field.
+  """
+  NS_ONE_SLIT_BLUE
+
+  """
+  The right nod & shuffle pseudo-slit alone, covering half the field.
+  """
+  NS_ONE_SLIT_RED
 }
 
 """
@@ -13399,34 +13726,34 @@ GMOS North FPU
 """
 enum GmosNorthBuiltinFpu {
   """
-  GmosNorthBuiltinFpu Ns0
+  GmosNorthBuiltinFpu NsLongSlit_0_25
   """
-  NS0
+  NS_LONG_SLIT_0_25
 
   """
-  GmosNorthBuiltinFpu Ns1
+  GmosNorthBuiltinFpu NsLongSlit_0_50
   """
-  NS1
+  NS_LONG_SLIT_0_50
 
   """
-  GmosNorthBuiltinFpu Ns2
+  GmosNorthBuiltinFpu NsLongSlit_0_75
   """
-  NS2
+  NS_LONG_SLIT_0_75
 
   """
-  GmosNorthBuiltinFpu Ns3
+  GmosNorthBuiltinFpu NsLongSlit_1_00
   """
-  NS3
+  NS_LONG_SLIT_1_00
 
   """
-  GmosNorthBuiltinFpu Ns4
+  GmosNorthBuiltinFpu NsLongSlit_1_50
   """
-  NS4
+  NS_LONG_SLIT_1_50
 
   """
-  GmosNorthBuiltinFpu Ns5
+  GmosNorthBuiltinFpu NsLongSlit_2_00
   """
-  NS5
+  NS_LONG_SLIT_2_00
 
   """
   GmosNorthBuiltinFpu LongSlit_0_25
@@ -13477,6 +13804,11 @@ enum GmosNorthBuiltinFpu {
   GmosNorthBuiltinFpu IfuRed
   """
   IFU_RED
+
+  """
+  GmosNorthBuiltinFpu Pinhole
+  """
+  PINHOLE
 }
 
 """
@@ -13857,6 +14189,11 @@ type GmosNorthLongSlit {
   the default.
   """
   explicitTelescopeConfigs: SlitTelescopeConfigs
+
+  """
+  The nod & shuffle option, null when the mode does not nod and shuffle.
+  """
+  nodAndShuffle: GmosNodAndShuffleConfig
 
   """
   Settings that apply to the acquisition sequence.
@@ -14277,29 +14614,29 @@ GMOS South FPU
 """
 enum GmosSouthBuiltinFpu {
   """
-  GmosSouthBuiltinFpu Ns1
+  GmosSouthBuiltinFpu NsLongSlit_0_50
   """
-  NS1
+  NS_LONG_SLIT_0_50
 
   """
-  GmosSouthBuiltinFpu Ns2
+  GmosSouthBuiltinFpu NsLongSlit_0_75
   """
-  NS2
+  NS_LONG_SLIT_0_75
 
   """
-  GmosSouthBuiltinFpu Ns3
+  GmosSouthBuiltinFpu NsLongSlit_1_00
   """
-  NS3
+  NS_LONG_SLIT_1_00
 
   """
-  GmosSouthBuiltinFpu Ns4
+  GmosSouthBuiltinFpu NsLongSlit_1_50
   """
-  NS4
+  NS_LONG_SLIT_1_50
 
   """
-  GmosSouthBuiltinFpu Ns5
+  GmosSouthBuiltinFpu NsLongSlit_2_00
   """
-  NS5
+  NS_LONG_SLIT_2_00
 
   """
   GmosSouthBuiltinFpu LongSlit_0_25
@@ -14352,19 +14689,24 @@ enum GmosSouthBuiltinFpu {
   IFU_RED
 
   """
-  GmosSouthBuiltinFpu IfuNS2Slits
+  GmosSouthBuiltinFpu NsIfu2Slits
   """
-  IFU_NS2_SLITS
+  NS_IFU2_SLITS
 
   """
-  GmosSouthBuiltinFpu IfuNSBlue
+  GmosSouthBuiltinFpu NsIfuBlue
   """
-  IFU_NS_BLUE
+  NS_IFU_BLUE
 
   """
-  GmosSouthBuiltinFpu IfuNSRed
+  GmosSouthBuiltinFpu NsIfuRed
   """
-  IFU_NS_RED
+  NS_IFU_RED
+
+  """
+  GmosSouthBuiltinFpu Pinhole
+  """
+  PINHOLE
 }
 
 """
@@ -14752,6 +15094,11 @@ type GmosSouthLongSlit {
   explicitTelescopeConfigs: SlitTelescopeConfigs
 
   """
+  The nod & shuffle option, null when the mode does not nod and shuffle.
+  """
+  nodAndShuffle: GmosNodAndShuffleConfig
+
+  """
   Settings that apply to the acquisition sequence.
   """
   acquisition: GmosSouthLongSlitAcquisition!
@@ -14988,19 +15335,19 @@ type GmosNorthIfu {
   taken from defaultTelescopeConfigs.  The IFU has no slit to nod along, so
   these are plain offsets rather than slit telescope configurations.
   """
-  telescopeConfigs: [TelescopeConfig!]!
+  telescopeConfigs: [TelescopeConfigSpec!]!
 
   """
   Default telescope configurations: a single guided position on target.  The
   IFU has a dedicated sky field, so it does not nod for background.
   """
-  defaultTelescopeConfigs: [TelescopeConfig!]!
+  defaultTelescopeConfigs: [TelescopeConfigSpec!]!
 
   """
   Optional explicitly specified telescope configurations. If set it overrides
   the default.
   """
-  explicitTelescopeConfigs: [TelescopeConfig!]
+  explicitTelescopeConfigs: [TelescopeConfigSpec!]
 
   """
   The grating as it was initially selected.  See the `grating` field for the
@@ -15239,19 +15586,19 @@ type GmosSouthIfu {
   taken from defaultTelescopeConfigs.  The IFU has no slit to nod along, so
   these are plain offsets rather than slit telescope configurations.
   """
-  telescopeConfigs: [TelescopeConfig!]!
+  telescopeConfigs: [TelescopeConfigSpec!]!
 
   """
   Default telescope configurations: a single guided position on target.  The
   IFU has a dedicated sky field, so it does not nod for background.
   """
-  defaultTelescopeConfigs: [TelescopeConfig!]!
+  defaultTelescopeConfigs: [TelescopeConfigSpec!]!
 
   """
   Optional explicitly specified telescope configurations. If set it overrides
   the default.
   """
-  explicitTelescopeConfigs: [TelescopeConfig!]
+  explicitTelescopeConfigs: [TelescopeConfigSpec!]
 
   """
   The grating as it was initially selected.  See the `grating` field for the
@@ -15459,18 +15806,18 @@ type GmosNorthMos {
   taken from defaultTelescopeConfigs.  A MOS mask has no single slit to nod
   along, so these are plain offsets rather than slit telescope configurations.
   """
-  telescopeConfigs: [TelescopeConfig!]!
+  telescopeConfigs: [TelescopeConfigSpec!]!
 
   """
   Default telescope configurations: a single guided position on target.
   """
-  defaultTelescopeConfigs: [TelescopeConfig!]!
+  defaultTelescopeConfigs: [TelescopeConfigSpec!]!
 
   """
   Optional explicitly specified telescope configurations. If set it overrides
   the default.
   """
-  explicitTelescopeConfigs: [TelescopeConfig!]
+  explicitTelescopeConfigs: [TelescopeConfigSpec!]
 
   """
   The grating as it was initially selected.  See the `grating` field for the
@@ -15681,18 +16028,18 @@ type GmosSouthMos {
   taken from defaultTelescopeConfigs.  A MOS mask has no single slit to nod
   along, so these are plain offsets rather than slit telescope configurations.
   """
-  telescopeConfigs: [TelescopeConfig!]!
+  telescopeConfigs: [TelescopeConfigSpec!]!
 
   """
   Default telescope configurations: a single guided position on target.
   """
-  defaultTelescopeConfigs: [TelescopeConfig!]!
+  defaultTelescopeConfigs: [TelescopeConfigSpec!]!
 
   """
   Optional explicitly specified telescope configurations. If set it overrides
   the default.
   """
-  explicitTelescopeConfigs: [TelescopeConfig!]
+  explicitTelescopeConfigs: [TelescopeConfigSpec!]
 
   """
   The grating as it was initially selected.  See the `grating` field for the
@@ -15941,6 +16288,12 @@ type Group {
   elements(includeDeleted: Boolean! = false): [GroupElement!]!
 
   """
+  All elements under this group at any depth, as a flat list in which each
+  element carries its direct parent.  This group itself is not included.
+  """
+  allElements(includeDeleted: Boolean! = false): [GroupElement!]!
+
+  """
   Remaining execution time estimate range, assuming it can be calculated.  In
   order for an observation to have an estimate, it must be fully defined such
   that a sequence can be generated for it.  If a group has observations that
@@ -15965,6 +16318,22 @@ type Group {
   """
   progress: GroupProgress
 
+  """
+  Whether the groups around this one, itself included, still want work in it.
+  Calculated in the background when something relevant changes (or when time
+  passing may change it), so it may briefly lag `progress`: see
+  `CalculatedGroupStanding`.  Null for a deleted group.
+  """
+  standing: CalculatedGroupStanding
+
+  """
+  The waivers granted for violations of the group's constraints, by
+  `waiveGroupConstraint`, in the order granted.  Revoked waivers are left out
+  unless `includeRevoked` is set.  A waiver applies only while its violation is
+  found, when it is listed in the progress's `waived`.
+  """
+  waivers(includeRevoked: Boolean! = false): [GroupConstraintWaiver!]!
+
   existence: Existence!
 
   """
@@ -15979,6 +16348,9 @@ type Group {
   calibrationRoles: [CalibrationRole!]!
 }
 
+"""
+GroupId id formatted as `g-[1-9a-f][0-9a-f]*`
+"""
 scalar GroupId
 
 """
@@ -15989,7 +16361,8 @@ enum GroupStatus {
   """
   The group has nothing to observe: no elements, or only inactive observations,
   observations declared complete without ever having been observed, daytime
-  calibrations, and empty subgroups.  Its parent group leaves it out.  (Group
+  calibrations, the calibrations of a science observation left out, and empty
+  subgroups.  Its parent group leaves it out.  (Group
   progress ignores daytime calibrations, which may be taken the following day.)
   """
   EMPTY
@@ -16013,8 +16386,12 @@ enum GroupStatus {
   UNSCHEDULABLE
 }
 
-"A reason a group can no longer be completed: a constraint it can no longer meet."
-enum GroupConstraintViolation {
+"""
+A kind of violation of a group's constraints, which, unless waived, means the
+group can no longer be completed.  A particular violation, with where in the
+group it happened, is a `GroupConstraintViolation`.
+"""
+enum GroupConstraintViolationCode {
   "In an ordered group, an element completed before an earlier one."
   ORDER
 
@@ -16056,7 +16433,12 @@ enum GroupConstraintViolation {
   """
   OBSERVATIONS_PER_NIGHT_MULTIPLE_SITES
 
-  "Too few viable (non-inactive) elements remain to reach the minimum."
+  """
+  Too few elements remain to complete the group: fewer than its minimum are
+  viable (not inactive, nor rejected for their QA state), or, in a group with no
+  minimum, which requires all of its elements, one has been rejected.  Setting a
+  minimum lets a replacement observation take a rejected one's place.
+  """
   INSUFFICIENT_ELEMENTS
 
   "A subgroup that the group needs can no longer be completed."
@@ -16099,6 +16481,23 @@ completes where its charge ends, as in its visits'
 `timeChargeInvoice.interval`.  The charge end is recorded some time after the
 fact (the charge runs until the next chargeable visit at the site starts or the
 night ends), and until then the observation completes at its slew.
+
+A complete observation whose QA state (see `ObservationQa.state`) is `USABLE`
+or `FAIL` is rejected: it never counts as complete, and it isn't checked
+against the group's constraints.  One not yet assessed counts, including one
+with some datasets still unassessed: until a person settles its QA state, an
+observation is assumed to be good, so that group progress never sends the
+scheduler back into a group without a QA decision.  The calibrations in a
+per-observation calibration group go with their science observation: they are
+left out when it is, and rejected when it is.  A subgroup with only rejected
+elements is itself rejected.  A group with no `minimumRequired` requires all of
+its elements, rejected ones included, so it is `UNSCHEDULABLE` until a minimum
+is set.  With a minimum, rejected elements are left out, and a replacement (a
+new observation) may take a rejected one's place.  A rejection can still break
+the group's time constraints (its intervals, same night, or observations per
+night), or the order of an ordered group whose later elements are already
+complete, since the completions left are checked without it, and a replacement
+observed later can't undo that.
 """
 type GroupProgress {
   status: GroupStatus!
@@ -16114,8 +16513,9 @@ type GroupProgress {
   completed: NonNegInt!
 
   """
-  The number of elements the group requires: its `minimumRequired`, or every
-  viable (non-inactive) element when that is unset.  Zero only when empty.
+  The number of elements the group requires: its `minimumRequired`, or, when
+  that is unset, every element that isn't left out (see `GroupStatus.EMPTY`),
+  rejected ones included.  Zero only when empty.
   """
   required: NonNegInt!
 
@@ -16126,11 +16526,244 @@ type GroupProgress {
   nextWindow: GroupWindow
 
   """
-  Why the group can no longer be completed: the constraints it can no longer
-  meet.  Empty unless unschedulable.  A subgroup's own violations are on its
-  own `progress`.
+  Why the group can no longer be completed: the violations of its constraints
+  that no waiver accepts.  Empty unless unschedulable.  A subgroup's own
+  violations are on its own `progress`.
   """
   violations: [GroupConstraintViolation!]!
+
+  """
+  The waivers that accept violations of the group's constraints which would
+  otherwise make it unschedulable.  An ongoing, complete or unschedulable group
+  may have them.
+  """
+  waived: [GroupConstraintWaiver!]!
+}
+
+"""
+One particular violation of a group's constraints: its kind and where in the
+group it happened.  Which of `element`, `night` and `subgroupId` is set depends
+on the `code`; the others are null.
+"""
+type GroupConstraintViolation {
+  "The kind of violation."
+  code: GroupConstraintViolationCode!
+
+  """
+  For `ORDER`, the element that completed before an earlier one.  For
+  `MINIMUM_INTERVAL` and `MAXIMUM_INTERVAL`, the element whose completion the
+  interval is measured from.
+  """
+  element: GroupElementId
+
+  """
+  For `SAME_NIGHT`, the night whose completions didn't finish the group.  For
+  `OBSERVATIONS_PER_NIGHT_MINIMUM` and `OBSERVATIONS_PER_NIGHT_MAXIMUM`, the
+  night with too few or too many.
+  """
+  night: ObservingNight
+
+  "For `SUBGROUP_UNSCHEDULABLE`, the subgroup."
+  subgroupId: GroupId
+}
+
+"An element of a group: a subgroup or an observation.  Exactly one is set."
+type GroupElementId {
+  groupId: GroupId
+  observationId: ObservationId
+}
+
+"An observing night at a site."
+type ObservingNight {
+  site: Site!
+
+  """
+  The local date on which the night ends.  A night runs from 14:00 local time
+  on the day before to 14:00 on this date.
+  """
+  date: Date!
+}
+
+"""
+The acceptance of one violation of a group's constraints, say because the PI
+judged data taken at the wrong time usable.  A waived violation no longer
+counts against the group, while the constraint itself stays as written, so
+that any other violation is still caught.  A waiver is granted only for a
+violation that has happened.  A revoked waiver is kept, but no longer applies.
+"""
+type GroupConstraintWaiver {
+  id: GroupConstraintWaiverId!
+
+  "The group whose violation is accepted."
+  groupId: GroupId!
+
+  "The violation accepted."
+  violation: GroupConstraintViolation!
+
+  "Who granted the waiver, when, and why the violation was accepted, if they said."
+  granted: Attribution!
+
+  "Who revoked the waiver, when and why, if it has been revoked."
+  revoked: Attribution
+}
+
+"""
+A violation of a group's constraints to waive, identified as
+`GroupConstraintViolation` identifies it: its kind and where in the group it
+happened.  `element` is required for `ORDER`, `MINIMUM_INTERVAL` and
+`MAXIMUM_INTERVAL`, and `night` for `SAME_NIGHT`,
+`OBSERVATIONS_PER_NIGHT_MINIMUM` and `OBSERVATIONS_PER_NIGHT_MAXIMUM`.  Other
+kinds can't be waived.
+"""
+input GroupConstraintViolationInput {
+  code: GroupConstraintViolationCode!
+  element: GroupElementInput
+  night: ObservingNightInput
+}
+
+"An observing night at a site, as `ObservingNight` describes it."
+input ObservingNightInput {
+  site: Site!
+  date: Date!
+}
+
+input WaiveGroupConstraintInput {
+  "The group whose violation is accepted."
+  groupId: GroupId!
+
+  "The violation accepted."
+  violation: GroupConstraintViolationInput!
+
+  "Why the violation is accepted, recorded with the waiver."
+  reason: NonEmptyString
+}
+
+type WaiveGroupConstraintResult {
+  "The new waiver."
+  waiver: GroupConstraintWaiver!
+}
+
+input RevokeGroupConstraintWaiverInput {
+  "The waiver to revoke.  It must not have been revoked already."
+  waiverId: GroupConstraintWaiverId!
+
+  "Why the waiver is revoked, recorded with it."
+  reason: NonEmptyString
+}
+
+type RevokeGroupConstraintWaiverResult {
+  "The revoked waiver."
+  waiver: GroupConstraintWaiver!
+}
+
+"Who took an action, when, and why, if they said."
+type Attribution {
+  by: UserId!
+  at: Timestamp!
+  reason: NonEmptyString
+}
+
+"""
+GroupConstraintWaiverId id formatted as `w-[1-9a-f][0-9a-f]*`
+"""
+scalar GroupConstraintWaiverId
+
+"""
+The status of a `GroupStanding`: whether a group or observation is still worth
+doing, given the groups it belongs to.  See `GroupStanding` for how it's
+decided.
+"""
+enum GroupStandingStatus {
+  "None of the groups it belongs to is complete or unschedulable."
+  VIABLE
+
+  "A group it belongs to is complete, so it is no longer needed."
+  COMPLETE
+
+  """
+  A group it belongs to can no longer be completed without human intervention,
+  so doing it couldn't help.
+  """
+  UNSCHEDULABLE
+}
+
+"""
+Every group and observation has a group standing.  It says whether the group
+or observation is still worth doing, given the groups it belongs to.  It is
+stored for each group, and an observation has its group's.
+For example, a `READY` observation in a group that can no longer be completed
+is `UNSCHEDULABLE`: completing it couldn't help complete the group.  Similarly,
+the observations left over in a group that already has the observations it
+requires are `COMPLETE`: they're no longer needed.
+
+The standing comes from the progress (`Group.progress`) of the groups
+containing the observation, or, for a group, the groups containing it and the
+group itself.  The outermost of these that is complete or unschedulable decides
+the standing and is named in it.  If none is, the standing is `VIABLE`.  An
+observation outside any group is always `VIABLE`.
+
+Together with the observation workflow state, the standing can filter the
+observations to consider for scheduling: only `VIABLE` ones need further
+consideration.  The standing is calculated in the background, so it may be out
+of date while the `calculationState` of the `CalculatedGroupStanding` holding
+it is `PENDING`.  A strict filter also matches `READY` (see
+`WhereCalculatedGroupStanding`).
+"""
+type GroupStanding {
+  status: GroupStandingStatus!
+
+  "The group that decided the status, unless viable."
+  groupId: GroupId
+}
+
+"""
+A group standing, as last calculated in the background.
+
+The standing is recalculated whenever something that may change it happens:
+a change to the group or one of its observations, an observation in its tree
+starting or completing, or the time for observing a group's next element
+running out.  Until then `calculationState` is `PENDING` (or `RETRY`, after a
+failed calculation), and `value` is the standing last calculated, which may be
+out of date in either direction.  It is `READY` once the standing reflects
+everything recorded.
+"""
+type CalculatedGroupStanding {
+  "The current state of the background calculation."
+  calculationState: CalculationState!
+
+  "The standing, as last calculated."
+  value: GroupStanding!
+}
+
+"""
+Filters on equality (or not) of a group standing status and the supplied
+criteria.  All supplied criteria must match, but usually only one is selected.
+"""
+input WhereEqGroupStandingStatus {
+  "Matches if the status is exactly the supplied value."
+  EQ: GroupStandingStatus
+
+  "Matches if the status is not the supplied value."
+  NEQ: GroupStandingStatus
+
+  "Matches if the status is any of the supplied options."
+  IN: [GroupStandingStatus!]
+
+  "Matches if the status is none of the supplied values."
+  NIN: [GroupStandingStatus!]
+}
+
+"""
+Matches a group standing.  The status alone matches the value last
+calculated, which may be out of date while a recalculation is pending.  To
+match only up-to-date standings, also match `calculationState` `READY`.
+"""
+input WhereCalculatedGroupStanding {
+  "Matches the current state of the background calculation."
+  calculationState: WhereOrderCalculationState
+
+  "Matches the standing status."
+  status: WhereEqGroupStandingStatus
 }
 
 "Groups contain observations and other groups. Exactly one will be defined."
@@ -16379,6 +17012,15 @@ enum GuideProbe {
   FLAMINGOS2_OIWFS
 
   ALTAIR_AOWFS
+
+  """
+  No probe: the observation is taken without a guide star.  Only ever an
+  explicit choice, never a default.  No guide star is searched for or required,
+  and every step of the acquisition and science sequences is produced with
+  guiding disabled, whatever guiding the steps themselves ask for.  Cannot be
+  combined with Altair.
+  """
+  UNGUIDED
 }
 
 """
@@ -16442,16 +17084,6 @@ type HourAngleRange {
 Image quality
 """
 enum ImageQualityPreset {
-  """
-  ImageQualityPreset PointOne
-  """
-  POINT_ONE
-
-  """
-  ImageQualityPreset PointTwo
-  """
-  POINT_TWO
-
   """
   ImageQualityPreset PointThree
   """
@@ -16768,6 +17400,387 @@ enum ScorpioFpu {
   LONG_SLIT_4_32
 }
 
+"""
+SCORPIO arms whose channels are used for science in an observation.
+"""
+enum ScorpioChannelSelection {
+  VIS_IR
+  VIS_ONLY
+  IR_ONLY
+}
+
+"""
+SCORPIO VIS CCD readout mode.
+"""
+enum ScorpioVisReadoutMode {
+  LOW_NOISE
+  FAST
+}
+
+"""
+SCORPIO disperser.
+"""
+enum ScorpioDisperser {
+  OUT
+  VPH
+}
+
+"""
+SCORPIO configuration that applies across all steps.
+"""
+type ScorpioStatic {
+  channelSelection: ScorpioChannelSelection!
+}
+
+"""
+SCORPIO visible channel configuration for a single step.
+"""
+type ScorpioVisChannel {
+  exposureTime:  TimeSpan!
+  exposureCount: PosInt!
+  readoutMode:   ScorpioVisReadoutMode!
+}
+
+"""
+SCORPIO instrument configuration for a single step.  Only the visible channels
+and the long slit are represented.  A channel that is off is null.
+"""
+type ScorpioDynamic {
+  g: ScorpioVisChannel
+  r: ScorpioVisChannel
+  i: ScorpioVisChannel
+  z: ScorpioVisChannel
+  fpu: ScorpioFpu!
+  disperser: ScorpioDisperser!
+}
+
+"""
+SCORPIO step with potential breakpoint.
+"""
+type ScorpioStep {
+  """
+  Instrument configuration for this step
+  """
+  instrumentConfig: ScorpioDynamic!
+
+  """
+  Step id
+  """
+  id: StepId!
+
+  """
+  Whether to pause before the execution of this step
+  """
+  breakpoint: Breakpoint!
+
+  """
+  The sequence step itself
+  """
+  stepConfig: StepConfig!
+
+  "The telescope configuration at this step."
+  telescopeConfig: TelescopeConfig!
+
+  """
+  Time estimate for this step's execution
+  """
+  estimate: StepEstimate!
+
+  """
+  Observe class for this step
+  """
+  observeClass: ObserveClass!
+}
+
+"""
+SCORPIO atom, a collection of steps that should be executed in their entirety
+"""
+type ScorpioAtom {
+  """
+  Atom id
+  """
+  id: AtomId!
+
+  """
+  Optional description of the atom.
+  """
+  description: String
+
+  """
+  Observe class for this atom as a whole (combined observe class for each of
+  its steps).
+  """
+  observeClass: ObserveClass!
+
+  """
+  Individual steps that comprise the atom
+  """
+  steps: [ScorpioStep!]!
+}
+
+"""
+Next atom to execute and potential future atoms.
+"""
+type ScorpioExecutionSequence {
+  """
+  Next atom to execute.
+  """
+  nextAtom: ScorpioAtom!
+
+  """
+  (Prefix of the) remaining atoms to execute, if any.
+  """
+  possibleFuture: [ScorpioAtom!]!
+
+  """
+  Whether there are more anticipated atoms than those that appear in
+  'possibleFuture'.
+  """
+  hasMore: Boolean!
+}
+
+"""
+SCORPIO Execution Config
+"""
+type ScorpioExecutionConfig {
+  """
+  SCORPIO static configuration
+  """
+  static: ScorpioStatic!
+
+  """
+  SCORPIO science execution
+  """
+  science: ScorpioExecutionSequence
+}
+
+"""
+SCORPIO Long Slit mode.  Only the visible arm is configured, with one exposure
+time mode for each of its channels.
+"""
+type ScorpioLongSlit {
+
+  """
+  The long slit.
+  """
+  fpu: ScorpioFpu!
+
+  """
+  The arms used for science.  Only VIS_ONLY is currently supported.
+  """
+  channelSelection: ScorpioChannelSelection!
+
+  """
+  Exposure time mode of the g channel.  It has the same exposure time and count
+  as r, which shares its detector controller.
+  """
+  g: ExposureTimeMode!
+
+  """
+  Exposure time mode of the r channel.  It has the same exposure time and count
+  as g, which shares its detector controller.
+  """
+  r: ExposureTimeMode!
+
+  """
+  Exposure time mode of the i channel.  It has the same exposure time and count
+  as z, which shares its detector controller.
+  """
+  i: ExposureTimeMode!
+
+  """
+  Exposure time mode of the z channel.  It has the same exposure time and count
+  as i, which shares its detector controller.
+  """
+  z: ExposureTimeMode!
+
+  """
+  Effective telescope configs (explicit override coalesced with the default).
+  """
+  telescopeConfigs: SlitTelescopeConfigs!
+
+  """
+  Default telescope configs: four positions along the slit,
+  q = 0, -15, +15, 0 arcsec, all guided.
+  """
+  defaultTelescopeConfigs: SlitTelescopeConfigs!
+
+  """
+  Optional explicitly specified telescope configs. If set they override the
+  default.
+  """
+  explicitTelescopeConfigs: SlitTelescopeConfigs
+
+  """
+  Number of passes over the telescope configs (nod-and-read).  Defaults to 1.
+  """
+  repeats: PosInt!
+
+}
+
+"""
+Edit or create SCORPIO Long Slit configuration.  Each channel exposure time mode
+must be time and count.  The g and r channels share a detector controller and
+must have the same exposure time and count, and so must i and z.  A channel
+that is not specified on create takes the exposure time mode of the channel it
+shares a controller with, or of the observation's science requirements when
+neither is specified.
+"""
+input ScorpioLongSlitInput {
+
+  """
+  The long slit.  Required on create.  It cannot be unset with a null value.
+  """
+  fpu: ScorpioFpu
+
+  """
+  The arms used for science.  Only VIS_ONLY is currently supported, and it is
+  the value used when skipped.  It cannot be unset with a null value.
+  """
+  channelSelection: ScorpioChannelSelection
+
+  """
+  Exposure time mode of the g channel.  It cannot be unset with a null value.
+  """
+  g: ExposureTimeModeInput
+
+  """
+  Exposure time mode of the r channel.  It cannot be unset with a null value.
+  """
+  r: ExposureTimeModeInput
+
+  """
+  Exposure time mode of the i channel.  It cannot be unset with a null value.
+  """
+  i: ExposureTimeModeInput
+
+  """
+  Exposure time mode of the z channel.  It cannot be unset with a null value.
+  """
+  z: ExposureTimeModeInput
+
+  """
+  Explicit telescope configs. May be unset by assigning a null value, or ignored by skipping.
+  """
+  explicitTelescopeConfigs: SlitTelescopeConfigsInput
+
+  """
+  Number of passes over the telescope configs (nod-and-read).  Defaults to 1
+  when skipped on create.  It cannot be unset with a null value.
+  """
+  repeats: PosInt
+
+}
+
+"""
+SCORPIO Imaging mode.  Only the visible arm is configured, with one exposure
+time mode for each of its channels.  All channels are exposed at once, so the
+offsets apply to every channel.
+"""
+type ScorpioImaging {
+
+  """
+  The arms used for science.  Only VIS_ONLY is currently supported.
+  """
+  channelSelection: ScorpioChannelSelection!
+
+  """
+  Exposure time mode of the g channel.  It has the same exposure time and count
+  as r, which shares its detector controller.
+  """
+  g: ExposureTimeMode!
+
+  """
+  Exposure time mode of the r channel.  It has the same exposure time and count
+  as g, which shares its detector controller.
+  """
+  r: ExposureTimeMode!
+
+  """
+  Exposure time mode of the i channel.  It has the same exposure time and count
+  as z, which shares its detector controller.
+  """
+  i: ExposureTimeMode!
+
+  """
+  Exposure time mode of the z channel.  It has the same exposure time and count
+  as i, which shares its detector controller.
+  """
+  z: ExposureTimeMode!
+
+  """
+  Offset generator for the science object datasets.
+  """
+  offsets: TelescopeConfigGenerator!
+
+  """
+  Number of sky positions to collect before and after the object datasets.
+  """
+  skyCount: NonNegInt!
+
+  """
+  Offset generator for the sky positions.
+  """
+  skyOffsets: TelescopeConfigGenerator!
+
+}
+
+"""
+Edit or create SCORPIO Imaging configuration.  Each channel exposure time mode
+must be time and count.  The g and r channels share a detector controller and
+must have the same exposure time and count, and so must i and z.  A channel
+that is not specified on create takes the exposure time mode of the channel it
+shares a controller with, or of the observation's science requirements when
+neither is specified.
+"""
+input ScorpioImagingInput {
+
+  """
+  The arms used for science.  Only VIS_ONLY is currently supported, and it is
+  the value used when skipped.  It cannot be unset with a null value.
+  """
+  channelSelection: ScorpioChannelSelection
+
+  """
+  Exposure time mode of the g channel.  It cannot be unset with a null value.
+  """
+  g: ExposureTimeModeInput
+
+  """
+  Exposure time mode of the r channel.  It cannot be unset with a null value.
+  """
+  r: ExposureTimeModeInput
+
+  """
+  Exposure time mode of the i channel.  It cannot be unset with a null value.
+  """
+  i: ExposureTimeModeInput
+
+  """
+  Exposure time mode of the z channel.  It cannot be unset with a null value.
+  """
+  z: ExposureTimeModeInput
+
+  """
+  Offset generator for the science object datasets.  If not specified, no
+  offsets are used.  May be unset by assigning a null value.
+  """
+  offsets: TelescopeConfigGeneratorInput
+
+  """
+  Number of sky positions to collect before and after the object datasets.
+  Defaults to 0 on create.  It cannot be unset with a null value.
+  """
+  skyCount: NonNegInt
+
+  """
+  Offset generator for the sky positions.  If not specified, no offsets are
+  used.  May be unset by assigning a null value.
+  """
+  skyOffsets: TelescopeConfigGeneratorInput
+
+}
+
 enum GnirsCamera {
   LONG_BLUE
   LONG_RED
@@ -16836,6 +17849,15 @@ enum GnirsReadMode {
 enum GnirsWellDepth {
   SHALLOW
   DEEP
+}
+
+"""
+Flamingos 2 acquisition type. A FAINT acquisition subtracts sky frames, a BRIGHT
+one does not.
+"""
+enum Flamingos2AcquisitionType {
+  BRIGHT
+  FAINT
 }
 
 """
@@ -17187,6 +18209,16 @@ GNIRS imaging ITC results.  Here each filter is paired with its result set.
 """
 type ItcGnirsImaging implements Itc {
   itcType: ItcType!
+
+  """
+  The ITC results for the acquisition sequence, which is sized by its own ITC
+  calculation rather than by any of the science results.  GNIRS acquisitions
+  fold every exposure the ITC asks for into the coadds of a single step, so the
+  `total` signal-to-noise is what that step delivers.  Null when the
+  observation has no acquisition ITC result.
+  """
+  acquisition: ItcResultSet
+
   gnirsImagingScience: [ItcGnirsImagingResultSet!]!
 }
 
@@ -17213,8 +18245,8 @@ type ItcSpectroscopy implements Itc {
 
 """
 ITC results for spectroscopy observations that have no acquisition estimate:
-IGRINS-2, GMOS MOS and Flamingos 2 MOS.  For IGRINS-2 the SVC acquisition
-sequence, when present, uses the SVC exposure time configuration.
+IGRINS-2.  Its SVC acquisition sequence, when present, uses the SVC exposure
+time configuration.
 """
 type ItcScienceOnlySpectroscopy implements Itc {
   itcType: ItcType!
@@ -17621,6 +18653,14 @@ type Observation {
   workflow: CalculatedObservationWorkflow
 
   """
+  Whether the groups around the observation still want it: its group's
+  standing, or viable outside any group.  Independent of the workflow state.
+  Calculated in the background, like the group's: see
+  `CalculatedGroupStanding`.
+  """
+  groupStanding: CalculatedGroupStanding!
+
+  """
   Result of the Archive Duplication Search: what the Gemini Observatory Archive
   held around this observation's pointing.
   """
@@ -17987,10 +19027,13 @@ type ConfigurationObservingMode {
   gmosSouthIfu: ConfigurationGmosSouthIfu
   gmosNorthImaging: ConfigurationGmosNorthImaging
   gmosSouthImaging: ConfigurationGmosSouthImaging
+  flamingos2Imaging: ConfigurationFlamingos2Imaging
   flamingos2LongSlit: ConfigurationFlamingos2LongSlit
   flamingos2Mos: ConfigurationFlamingos2Mos
+  ghostIfu: ConfigurationGhostIfu
   gnirsLongSlit: ConfigurationGnirsLongSlit
   gnirsIfu: ConfigurationGnirsIfu
+  gnirsImaging: ConfigurationGnirsImaging
   igrins2LongSlit: ConfigurationIgrins2LongSlit
   visitor: ConfigurationVisitor
 }
@@ -18002,18 +19045,42 @@ type ConfigurationVisitor {
 
 type ConfigurationGmosNorthLongSlit {
   grating: GmosNorthGrating!
+
+  """
+  Whether the observation nods and shuffles.  None of the nod & shuffle
+  settings are part of the configuration.
+  """
+  isNodAndShuffle: Boolean!
 }
 
 type ConfigurationGmosSouthLongSlit {
   grating: GmosSouthGrating!
+
+  """
+  Whether the observation nods and shuffles.  None of the nod & shuffle
+  settings are part of the configuration.
+  """
+  isNodAndShuffle: Boolean!
 }
 
 type ConfigurationGmosNorthMos {
   grating: GmosNorthGrating!
+
+  """
+  Whether the observation nods and shuffles.  None of the nod & shuffle
+  settings are part of the configuration.
+  """
+  isNodAndShuffle: Boolean!
 }
 
 type ConfigurationGmosSouthMos {
   grating: GmosSouthGrating!
+
+  """
+  Whether the observation nods and shuffles.  None of the nod & shuffle
+  settings are part of the configuration.
+  """
+  isNodAndShuffle: Boolean!
 }
 
 type ConfigurationGmosNorthImaging {
@@ -18022,6 +19089,10 @@ type ConfigurationGmosNorthImaging {
 
 type ConfigurationGmosSouthImaging {
   filters: [GmosSouthFilter!]!
+}
+
+type ConfigurationFlamingos2Imaging {
+  filters: [Flamingos2Filter!]!
 }
 
 type ConfigurationFlamingos2LongSlit {
@@ -18051,6 +19122,15 @@ type ConfigurationGmosSouthIfu {
 type ConfigurationGnirsIfu {
   grating: GnirsGrating!
   fpu: GnirsFpuIfu!
+}
+
+type ConfigurationGnirsImaging {
+  camera: GnirsCamera!
+  filters: [GnirsFilter!]!
+}
+
+type ConfigurationGhostIfu {
+  resolutionMode: GhostResolutionMode!
 }
 
 type ConfigurationIgrins2LongSlit {
@@ -18682,6 +19762,26 @@ enum ObservationValidationCode {
   """
   SECOND_ORDER_OVERLAP
 
+  """
+  A calibration was left out of the generated sequence because no Smart GCAL
+  entry is defined for its configuration.  The rest of the sequence is
+  unaffected.  The message names the calibration and the configuration.
+  """
+  MISSING_SMART_GCAL
+
+  """
+  The observation is unguided: its explicit guide probe is UNGUIDED, so it is
+  taken without a guide star.
+  """
+  UNGUIDED
+
+  """
+  A MOS observation in a program whose observations may be set Ready has no
+  mask selected.  The observation stays Defined but cannot be set Ready until
+  a mask is selected.  This warning cannot be dismissed.
+  """
+  MOS_MASK_MISSING
+
 }
 
 """
@@ -18989,6 +20089,12 @@ type Program {
   allocations: [Allocation!]!
 
   """
+  TAC feedback for each time accounting category that has provided it, ordered
+  by time accounting category.
+  """
+  tacFeedback: [TacFeedback!]!
+
+  """
   Calibration role of the program
   """
   calibrationRole: CalibrationRole
@@ -19181,6 +20287,17 @@ scalar ProgramReferenceLabel
 type ProgramNoteSelectResult {
   "Matching notes up to the return size limit of 1000."
   matches: [ProgramNote!]!
+
+  "`true` when there were additional matches that were not returned."
+  hasMore: Boolean!
+}
+
+"""
+The matching MOS mask attachments, limited to a maximum of 1000 entries.
+"""
+type MosMaskSelectResult {
+  "Matching MOS mask attachments up to the return size limit of 1000."
+  matches: [Attachment!]!
 
   "`true` when there were additional matches that were not returned."
   hasMore: Boolean!
@@ -19413,38 +20530,6 @@ type Query {
   # ): [Target!]!
 
   """
-  Observations grouped by commonly held science asterisms. Identify the program
-  by specifying only one of programId, programReference, or proposalReference.
-  If more than one is provided, all must match.  If none are set, nothing will
-  match.
-  """
-  asterismGroup(
-    "Program ID"
-    programId: ProgramId
-
-    "Proposal Reference"
-    proposalReference: ProposalReferenceLabel
-
-    "Program reference"
-    programReference: ProgramReferenceLabel
-
-    """
-    Filters the selection of observations.
-    """
-    WHERE: WhereObservation
-
-    """
-    Limits the result to at most this number of matches (but never more than 1000).
-    """
-    LIMIT: NonNegInt
-
-    """
-    Set to true to include deleted values
-    """
-    includeDeleted: Boolean! = false
-  ): AsterismGroupSelectResult!
-
-  """
   Select a single Call for Proposals by id.
   """
   callForProposals(callForProposalsId: CallForProposalsId!): CallForProposals
@@ -19471,38 +20556,6 @@ type Query {
     "Set to true to include deleted values"
     includeDeleted: Boolean! = false
   ): CallsForProposalsSelectResult!
-
-  """
-  Observations grouped by commonly held constraints. Identify the program by
-  specifying only one of programId, programReference, or proposalReference.  If
-  more than one is provided, all must match.  If none are set, nothing will
-  match.
-  """
-  constraintSetGroup(
-    "Program ID"
-    programId: ProgramId
-
-    "Proposal Reference"
-    proposalReference: ProposalReferenceLabel
-
-    "Program reference"
-    programReference: ProgramReferenceLabel
-
-    """
-    Filters the selection of observations.
-    """
-    WHERE: WhereObservation
-
-    """
-    Limits the result to at most this number of matches (but never more than 1000).
-    """
-    LIMIT: NonNegInt
-
-    """
-    Set to true to include deleted values
-    """
-    includeDeleted: Boolean! = false
-  ): ConstraintSetGroupSelectResult!
 
   """
   Returns the dataset with the given id or reference, if any.  Identify the
@@ -19635,6 +20688,27 @@ type Query {
   group(groupId: GroupId!): Group
 
   """
+  Selects the first `LIMIT` matching groups based on the provided `WHERE`
+  parameter, if any, ordered by id.
+  """
+  groups(
+    "Filters the selection of groups."
+    WHERE: WhereGroup
+
+    "Starts the result set at the given group id, or at the next one if it does not exist."
+    OFFSET_AT: GroupId
+
+    "Starts the result set after the given group id."
+    OFFSET_AFTER: GroupId
+
+    "Limits the result to at most this number of matches (but never more than 1000)."
+    LIMIT: NonNegInt
+
+    "Set to true to include deleted groups."
+    includeDeleted: Boolean! = false
+  ): GroupSelectResult!
+
+  """
   Returns the observation with the given id or reference, if any.  Identify the
   observation by specifying only one of observationId or observationReference.
   If more than one is provided, all must match.  If neither are set, nothing
@@ -19704,38 +20778,6 @@ type Query {
     """
     LIMIT: NonNegInt
   ): ConfigurationRequestSelectResult!
-
-  """
-  Observations grouped by commonly held observing modes. Identify the program by
-  specifying only one of programId, programReference, or proposalReference.  If
-  more than one is provided, all must match.  If none are set, nothing will
-  match.
-  """
-  observingModeGroup(
-    "Program ID"
-    programId: ProgramId
-
-    "Proposal Reference"
-    proposalReference: ProposalReferenceLabel
-
-    "Program reference"
-    programReference: ProgramReferenceLabel
-
-    """
-    Filters the selection of observations.
-    """
-    WHERE: WhereObservation
-
-    """
-    Limits the result to at most this number of matches (but never more than 1000).
-    """
-    LIMIT: NonNegInt
-
-    """
-    Set to true to include deleted values
-    """
-    includeDeleted: Boolean! = false
-  ): ObservingModeGroupSelectResult!
 
   """
   Returns the program with the given id or reference, if any. Identify the
@@ -19812,6 +20854,28 @@ type Query {
     includeDeleted: Boolean! = false
   ): ProgramNoteSelectResult!
 
+  """
+  Selects the first `LIMIT` MOS mask attachments cut for any of the given
+  instruments, from every program, in attachment id order.  Staff only: other users get no
+  matches.  Use it to choose the mask of a daytime calibration.
+  """
+  mosMasks(
+    "The instruments the masks were cut for: GMOS_NORTH, GMOS_SOUTH or FLAMINGOS2."
+    instruments: [Instrument!]!
+
+    "Filters the selection of masks, for example by `maskName` or `program`."
+    WHERE: WhereAttachment
+
+    "Starts the result set at the given attachment id, or at the next one if it does not exist."
+    OFFSET_AT: AttachmentId
+
+    "Starts the result set after the given attachment id."
+    OFFSET_AFTER: AttachmentId
+
+    "Limits the result to at most this number of matches (but never more than 1000)."
+    LIMIT: NonNegInt
+  ): MosMaskSelectResult!
+
   "Selects the Target-of-Opportunity trigger with the given id, if found and readable."
   tooTrigger(tooTriggerId: TooTriggerId!): TooTrigger
 
@@ -19850,6 +20914,49 @@ type Query {
     "Limits the result to at most this number of matches (but never more than 1000)."
     LIMIT: NonNegInt
   ): TooTriggerChronicleEntrySelectResult!
+
+  """
+  Night time at a site that isn't charged to any program: between visits, before
+  the first visit of a night, after the last one, and time in visits that was
+  discounted or spent on steps that aren't charged.  Only staff may ask.
+
+  Only time between nautical dusk and dawn counts, and only visits that can be
+  charged.  A daytime calibration taken at night, for example, is part of the gap
+  between the visits around it.
+
+  While a night is in progress, time is left out until it is known what it was.
+  For example, the time since the last visit is missing until either another
+  visit starts, which makes it a gap, or dawn arrives, which makes it the end of
+  the night.  Likewise, a visit without datasets isn't reported as `NO_DATA`
+  until a later visit starts or dawn arrives, since it may still produce some.
+
+  If the last visit is still going on at dawn, the end of the night and the
+  visit's unattributed time are reported as they stand then.  They may change, or
+  go away, until the visit is over.
+
+  Unattributed time comes from time accounting, which is updated in the
+  background, so it can lag a change in QA state by a few seconds.
+
+  Reporting starts at each site with the night of its first visit.
+  """
+  unchargedTimes(
+    site: Site!
+
+    "The first night, named by the local date on which it ends (see `ObservingNight`)."
+    firstNight: Date!
+
+    "The last night, which is included.  May not be before `firstNight`."
+    lastNight: Date!
+
+    "Filters the matches, and so the totals."
+    WHERE: WhereUnchargedTime
+
+    """
+    Limits the result to at most this number of matches (but never more than
+    1000).  Doesn't affect the totals.
+    """
+    LIMIT: NonNegInt
+  ): UnchargedTimeSelectResult!
 
   """
   Selects the first `LIMIT` matching program users based on the provided `WHERE`
@@ -19918,38 +21025,6 @@ type Query {
     """
     targetId: TargetId!
   ): Target
-
-  """
-  Observations grouped by commonly held targets. Identify the program by
-  specifying only one of programId, programReference, or proposalReference. If
-  more than one is provided, all must match.  If none are set, nothing will
-  match.
-  """
-  targetGroup(
-    "Program ID"
-    programId: ProgramId
-
-    "Proposal Reference"
-    proposalReference: ProposalReferenceLabel
-
-    "Program Reference"
-    programReference: ProgramReferenceLabel
-
-    """
-    Filters the selection of observations.
-    """
-    WHERE: WhereObservation
-
-    """
-    Limits the result to at most this number of matches (but never more than 1000).
-    """
-    LIMIT: NonNegInt
-
-    """
-    Set to true to include deleted values
-    """
-    includeDeleted: Boolean! = false
-  ): TargetGroupSelectResult!
 
   """
   Selects the first `LIMIT` matching targets based on the provided `WHERE` parameter, if any.
@@ -20131,61 +21206,18 @@ type ObservingMode {
   """
   igrins2LongSlit: Igrins2LongSlit
 
+  """
+  SCORPIO Imaging mode
+  """
+  scorpioImaging: ScorpioImaging
+
+  """
+  SCORPIO Long Slit mode
+  """
+  scorpioLongSlit: ScorpioLongSlit
+
   visitor: Visitor
 
-}
-
-type ObservingModeGroup {
-  """
-  Observations associated with the common value
-  """
-  observations(
-    """
-    Set to true to include deleted values
-    """
-    includeDeleted: Boolean! = false
-
-    """
-    Starts the result set at (or after if not existent) the given observation id. The id is unique.
-    """
-    OFFSET: ObservationId @deprecated(reason: "Use `OFFSET_AT` instead.")
-
-    "Starts the result set at the given observation id, or at the next one if it does not exist."
-    OFFSET_AT: ObservationId
-
-    "Starts the result set after the given observation id."
-    OFFSET_AFTER: ObservationId
-
-    """
-    Limits the result to at most this number of matches (but never more than 1000).
-    """
-    LIMIT: NonNegInt
-  ): ObservationSelectResult!
-
-  """
-  Commonly held value across the observations
-  """
-  observingMode: ObservingMode!
-
-  """
-  Link back to program.
-  """
-  program: Program!
-}
-
-"""
-The matching ObservingModeGroup results, limited to a maximum of 1000 entries.
-"""
-type ObservingModeGroupSelectResult {
-  """
-  Matching ObservingModeGroups up to the return size limit of 1000
-  """
-  matches: [ObservingModeGroup!]!
-
-  """
-  `true` when there were additional matches that were not returned.
-  """
-  hasMore: Boolean!
 }
 
 """
@@ -20426,7 +21458,10 @@ type SequenceDigest {
   that steps violate (CONFIGURATION_ERROR for exposures that cannot be taken,
   EXPOSURE_TIME_WARNING for those merely outside the recommended range, which
   are reported for science steps alone) and, for GMOS spectroscopy, science
-  steps exposed to second order light (SECOND_ORDER_OVERLAP).
+  steps exposed to second order light (SECOND_ORDER_OVERLAP).  They also
+  include the calibrations left out of a generated sequence because no Smart
+  GCAL entry is defined for their configuration (MISSING_SMART_GCAL), which no
+  step shows.
   """
   stepViolations: [StepViolation!]!
 }
@@ -21709,7 +22744,8 @@ Time estimate for taking an individual dataset.
 """
 type DatasetEstimate {
   """
-  The exposure time itself
+  The exposure time itself.  For a GMOS nod & shuffle science step, the time
+  the whole step takes: every cycle at both nod positions and its overhead.
   """
   exposure: TimeSpan!
 
@@ -21937,6 +22973,12 @@ type StepRecord {
   unless the `instrument` discriminator is "GNIRS".
   """
   gnirs: GnirsDynamic
+
+  """
+  SCORPIO instrument configuration for this step, if any.  This will be null
+  unless the `instrument` discriminator is "SCORPIO".
+  """
+  scorpio: ScorpioDynamic
 }
 
 "StepRecord query results, limited to a maximum of 1000 entries."
@@ -22059,6 +23101,123 @@ enum TacCategory {
 }
 
 """
+The TAC (Time Allocation Committee) feedback of a time accounting category for
+a program.
+"""
+type TacFeedback {
+  "The time accounting category whose TAC provided the feedback."
+  timeAccountingCategory: TimeAccountingCategory!
+
+  "The TAC's decision."
+  decision: TacPartnerDecision!
+
+  "The TAC's ranking of the proposal."
+  ranking: PosBigDecimal!
+
+  """
+  The time recommended by the TAC, at most one entry per science band, sorted
+  by band.  Empty if the TAC recommends no time.
+  """
+  recommendedTimes: [TacRecommendedTime!]!
+
+  "The TAC's comments, if any."
+  comments: NonEmptyString
+}
+
+"""
+The TAC feedback input of a time accounting category.  When the category has no
+feedback yet for the program, the decision and ranking are required.
+Otherwise, omitted fields keep their existing values.  The decision, ranking
+and recommended times may not be set to null.  Comments are optional, and
+setting them to null removes any existing comments.
+"""
+input TacFeedbackInput {
+  timeAccountingCategory: TimeAccountingCategory!
+  decision: TacPartnerDecision
+  ranking: PosBigDecimal
+
+  """
+  The time recommended for each science band.  Each band may appear at most
+  once.  When supplied, the list (even an empty one) replaces all existing
+  recommended times.  When omitted, existing recommended times are kept, or
+  none are recorded for new feedback.
+
+  Each recommended time is stored with the program's allocation for the
+  category and band.  Setting a recommended time also sets the allocated
+  duration to the same time, and removing a recommended time removes the
+  allocation.
+  """
+  recommendedTimes: [TacRecommendedTimeInput!]
+
+  comments: NonEmptyString
+}
+
+"""
+Deletes the TAC feedback of a single time accounting category for a program.
+One of programId, programReference or proposalReference is required. (If two
+or more are provided, they must refer to the same program.)
+"""
+input DeleteTacFeedbackInput {
+  programId: ProgramId
+  proposalReference: ProposalReferenceLabel
+  programReference: ProgramReferenceLabel
+
+  "The time accounting category whose TAC feedback should be deleted."
+  timeAccountingCategory: TimeAccountingCategory!
+}
+
+"The result of deleting TAC feedback."
+type DeleteTacFeedbackResult {
+  "`true` if TAC feedback was deleted, `false` otherwise."
+  result: Boolean!
+}
+
+"""
+The result of setting TAC feedback.
+"""
+type TacFeedbackResult {
+  "The TAC feedback, as updated."
+  tacFeedback: TacFeedback!
+}
+
+"""
+A TAC's decision on a proposal.
+"""
+enum TacPartnerDecision {
+  """
+  The proposal was accepted.
+  """
+  ACCEPTED
+
+  """
+  The proposal was rejected.
+  """
+  REJECTED
+}
+
+"""
+The time recommended by a TAC for a science band.
+"""
+type TacRecommendedTime {
+  "The science band for which the time is recommended."
+  band: ScienceBand!
+
+  "The time recommended for this band, which is always positive."
+  time: TimeSpan!
+}
+
+"""
+The time recommended by a TAC for a science band.
+"""
+input TacRecommendedTimeInput {
+  "The science band for which the time is recommended."
+  band: ScienceBand!
+
+  "The time recommended for this band, which must be positive."
+  time: TimeSpanInput!
+}
+
+"""
 Target disposition
 """
 enum TargetDisposition {
@@ -22115,9 +23274,24 @@ enum CalibrationRole {
   DAYTIME_PINHOLE
 
   """
+  CalibrationRole DaytimeFlat
+  """
+  DAYTIME_FLAT
+
+  """
+  CalibrationRole DaytimeArc
+  """
+  DAYTIME_ARC
+
+  """
   CalibrationRole DaytimeCalibration
   """
   DAYTIME_CALIBRATION
+
+  """
+  CalibrationRole DaytimeMaskImage
+  """
+  DAYTIME_MASK_IMAGE
 }
 
 """
@@ -22304,12 +23478,17 @@ type TargetEnvironment {
 
   """
   The guide target(s) and related information.
-  If a guide target has been selected via `setGuideTargetName`, that target will
-  be returned. If it is not found or not usable, an error naming it will be
+  If a guide target has been selected via `setGuideTarget`, that target will be
+  returned. If it is not found or not usable, an error naming it will be
   returned; select another guide target or clear the selection to return to
   automatic selection. A selection is never discarded by observation or target
-  changes. If no guide target has been selected, Gaia will be searched for the
-  best guide target available.
+  changes. An observation target selected without a target id is an error if the
+  observation has more than one science target. If no guide target has been
+  selected, Gaia will be searched for the best guide target available and,
+  behind Altair, the science targets are also considered. An observation target,
+  sidereal or non-sidereal, is returned as the target it is, so the telescope
+  follows it. An unguided observation has no guide targets and is not searched
+  for any.
   """
   guideEnvironment: GuideEnvironment!
 
@@ -22317,6 +23496,7 @@ type TargetEnvironment {
   Availability of guide stars during a specified time range.
   There can be multiple `GuideAvailabilityPeriod`s returned if availability changes over the time
   range. In this case, the `end` of one period will be the same as the `start` of the next period.
+  An unguided observation has no periods.
   """
   guideAvailability(
     "The starting time of the time range of interest."
@@ -22332,11 +23512,20 @@ type TargetEnvironment {
   explicitBase: Coordinates
 
   """
-  The name of the guide target, if any, selected by `setGuideTargetName`. The
-  selection is returned until it is cleared or replaced, whether or not the
+  The name of the catalog guide star, if any, selected by `setGuideTarget`; null
+  when the selection is automatic or an observation target.
+  The selection is returned until it is cleared or replaced, whether or not the
   star is usable with the current observation settings.
   """
-  guideTargetName: NonEmptyString
+  guideTargetName: NonEmptyString @deprecated(reason: "Use `guideTargetSelection` instead.")
+
+  """
+  The guide target, if any, selected by hand with `setGuideTarget`; null when
+  the selection is automatic. The selection is returned until it is cleared or
+  replaced, whether or not the star is usable with the current observation
+  settings.
+  """
+  guideTargetSelection: GuideTargetSelection
 
   """
   Whether blind offset is enabled for this observation
@@ -22384,59 +23573,6 @@ type TargetEnvironment {
   the observation does not observe behind Altair.
   """
   altair: Altair
-}
-
-type TargetGroup {
-  """
-  Observations associated with the common value
-  """
-  observations(
-    """
-    Set to true to include deleted values
-    """
-    includeDeleted: Boolean! = false
-
-    """
-    Starts the result set at (or after if not existent) the given observation id. The id is unique.
-    """
-    OFFSET: ObservationId @deprecated(reason: "Use `OFFSET_AT` instead.")
-
-    "Starts the result set at the given observation id, or at the next one if it does not exist."
-    OFFSET_AT: ObservationId
-
-    "Starts the result set after the given observation id."
-    OFFSET_AFTER: ObservationId
-
-    """
-    Limits the result to at most this number of matches (but never more than 1000).
-    """
-    LIMIT: NonNegInt
-  ): ObservationSelectResult!
-
-  """
-  Commonly held value across the observations
-  """
-  target: Target!
-
-  """
-  Link back to program.
-  """
-  program: Program!
-}
-
-"""
-The matching targetGroup results, limited to a maximum of 1000 entries.
-"""
-type TargetGroupSelectResult {
-  """
-  Matching targetGroups up to the return size limit of 1000
-  """
-  matches: [TargetGroup!]!
-
-  """
-  `true` when there were additional matches that were not returned.
-  """
-  hasMore: Boolean!
 }
 
 """
@@ -22624,6 +23760,23 @@ type TimeChargeInvoice {
   initial 'executionTime'.
   """
   finalCharge: CategorizedTime!
+
+  """
+  The version of the time accounting rules that produced this charge.  Each
+  change to the rules gets a new version.
+  """
+  rulesVersion: Int!
+
+  """
+  Whether the charge is frozen: worked out under earlier time accounting rules
+  than the ones in effect now.  A visit's charge follows the rules in effect
+  while it was observed and reviewed, and a later change to the rules leaves it
+  as it was.  A frozen charge isn't recomputed, so later changes to the visit,
+  such as dataset QA updates, don't affect it.  Staff can still add
+  corrections, which apply right away, or recompute it under the current rules
+  with `unfreezeTimeAccounting`.
+  """
+  frozen: Boolean!
 }
 
 """
@@ -22751,6 +23904,152 @@ enum TooActivation {
   Observed as soon as possible, displacing ongoing work where permitted.
   """
   INTERRUPTING
+}
+
+"""
+Night time at a site that isn't charged to any program.
+"""
+interface UnchargedTime {
+  category: UnchargedTimeCategory!
+
+  "The night it belongs to."
+  night: ObservingNight!
+
+  "When it was.  Never overlaps any other uncharged time at the site."
+  interval: TimestampInterval!
+}
+
+"""
+Time between the end of one visit's charge and the start of the next visit.  A
+visit made with a visitor instrument is charged until the next one starts, so it
+is never followed by a gap.
+"""
+type UnchargedGap implements UnchargedTime {
+  category: UnchargedTimeCategory!
+
+  "The night it belongs to."
+  night: ObservingNight!
+
+  "When it was.  Never overlaps any other uncharged time at the site."
+  interval: TimestampInterval!
+
+  "The last event of the visit before the gap."
+  precedingEvent: ExecutionEvent!
+
+  "The first event of the visit after the gap."
+  followingEvent: ExecutionEvent!
+}
+
+"""
+Time between nautical dusk and the start of the first visit.
+"""
+type UnchargedStartOfNight implements UnchargedTime {
+  category: UnchargedTimeCategory!
+
+  "The night it belongs to."
+  night: ObservingNight!
+
+  "When it was.  Never overlaps any other uncharged time at the site."
+  interval: TimestampInterval!
+
+  "The first event of the first visit."
+  followingEvent: ExecutionEvent!
+}
+
+"""
+Time between the end of the last visit's charge and nautical dawn.
+"""
+type UnchargedEndOfNight implements UnchargedTime {
+  category: UnchargedTimeCategory!
+
+  "The night it belongs to."
+  night: ObservingNight!
+
+  "When it was.  Never overlaps any other uncharged time at the site."
+  interval: TimestampInterval!
+
+  "The last event of the last visit."
+  precedingEvent: ExecutionEvent!
+}
+
+"""
+Time in a visit that was discounted or spent on steps that aren't charged, or a
+whole night without visits.
+"""
+type UnattributedTime implements UnchargedTime {
+  category: UnchargedTimeCategory!
+
+  "The night it belongs to."
+  night: ObservingNight!
+
+  "When it was.  Never overlaps any other uncharged time at the site."
+  interval: TimestampInterval!
+
+  reason: UnattributedTimeReason!
+
+  "The visit, unless the reason is `NO_VISITS`."
+  visit: Visit
+}
+
+"""
+Why time is unattributed.
+"""
+enum UnattributedTimeReason {
+  "The visit produced no datasets."
+  NO_DATA
+
+  "Datasets in the visit failed QA."
+  FAILED_QA
+
+  """
+  Steps in the visit aren't charged, because their observe class is `DAY_CAL`.
+  """
+  NON_CHARGED
+
+  "There were no visits that night."
+  NO_VISITS
+}
+
+"""
+The kinds of night time that aren't charged to any program.
+"""
+enum UnchargedTimeCategory {
+  "Between visits."
+  GAP
+
+  "Before the first visit."
+  START_OF_NIGHT
+
+  "After the last visit."
+  END_OF_NIGHT
+
+  "In a visit but discounted or spent on steps that aren't charged, or in a night without visits."
+  UNATTRIBUTED
+}
+
+"""
+The matching uncharged time entries, up to `LIMIT` or the maximum of 1000, and
+the totals of every match.
+"""
+type UnchargedTimeSelectResult {
+  "Totals of everything that matches `WHERE`, including any matches beyond `LIMIT`."
+  totals: UnchargedTimeTotals!
+
+  "Matching uncharged time entries, in time order, up to `LIMIT` or the maximum of 1000."
+  matches: [UnchargedTime!]!
+
+  "`true` when there were additional matches that were not returned."
+  hasMore: Boolean!
+}
+
+"""
+The total of each category of uncharged time.
+"""
+type UnchargedTimeTotals {
+  gap: TimeSpan!
+  startOfNight: TimeSpan!
+  endOfNight: TimeSpan!
+  unattributed: TimeSpan!
 }
 
 input UnlinkUserInput {
@@ -22948,6 +24247,13 @@ type Visit {
   `GNIRS`.
   """
   gnirs: GnirsStatic
+
+  """
+  SCORPIO static instrument configuration, for SCORPIO visits.  See the
+  `instrument` discriminator.  This will be null unless the instrument is
+  `SCORPIO`.
+  """
+  scorpio: ScorpioStatic
 }
 
 """
@@ -23833,6 +25139,24 @@ input WhereEqTooActivation {
 }
 
 """
+Filters on equality (or not) of the category and the supplied criteria.  All
+supplied criteria must match, but usually only one is selected.
+"""
+input WhereEqUnchargedTimeCategory {
+  "Matches if the category is exactly the supplied value."
+  EQ: UnchargedTimeCategory
+
+  "Matches if the category is not the supplied value."
+  NEQ: UnchargedTimeCategory
+
+  "Matches if the category is any of the supplied options."
+  IN: [UnchargedTimeCategory!]
+
+  "Matches if the category is none of the supplied values."
+  NIN: [UnchargedTimeCategory!]
+}
+
+"""
 Filters on equality (or not) of the user type value and the supplied criteria.
 All supplied criteria must match, but usually only one is selected.
 """
@@ -24011,6 +25335,11 @@ input WhereObservation {
   workflow: WhereCalculatedObservationWorkflow
 
   """
+  Matches on the observation's group standing.
+  """
+  groupStanding: WhereCalculatedGroupStanding
+
+  """
   Matches the calibration role.
   """
   calibrationRole: WhereOptionEqCalibrationRole
@@ -24144,6 +25473,187 @@ input WhereGroup {
   name: WhereOptionString
 
   description: WhereOptionString
+
+  "Matches the program containing the group."
+  program: WhereProgram
+
+  """
+  Matches the group's standing (`Group.standing`).  A deleted group has no
+  standing, so it matches no standing filter.
+  """
+  standing: WhereCalculatedGroupStanding
+
+  """
+  Matches if some waiver of the group, revoked ones included, matches.  Every
+  condition in the filter, `NOT` included, applies to that one waiver: so
+  `{ violation: { code: { EQ: ORDER } }, revoked: { IS_NULL: true } }` matches
+  an active ORDER waiver, and `{ NOT: { revoked: { IS_NULL: true } } }` a
+  revoked one.
+  The filter can't express that no waiver matches, and negating it from
+  outside (`NOT: { waivers: ... }`) has the same meaning as negating it inside.
+  Use `hasWaiver` and `hasActiveWaiver` to match groups without waivers.
+  """
+  waivers: WhereGroupConstraintWaiver
+
+  "Matches whether the group has any waiver, revoked ones included."
+  hasWaiver: WhereBoolean
+
+  "Matches whether the group has an active (unrevoked) waiver."
+  hasActiveWaiver: WhereBoolean
+
+  "Matches whether the group is managed by the system."
+  system: WhereBoolean
+
+  """
+  Matches how many of the group's elements must be observed.  Null means all
+  of them, so `IS_NULL: true` matches groups that require every element.
+  """
+  minimumRequired: WhereOptionOrderNonNegShort
+
+  "Matches whether the group's elements must be observed in order."
+  ordered: WhereBoolean
+
+  "Matches the group's minimum interval between elements, if any."
+  minimumInterval: WhereOptionOrderTimeSpan
+
+  "Matches the group's maximum interval between elements, if any."
+  maximumInterval: WhereOptionOrderTimeSpan
+
+  "Matches whether the group's elements must all be observed in one night."
+  sameNight: WhereBoolean
+
+  "Matches the group's minimum number of observations per night, if any."
+  minimumObservationsPerNight: WhereOptionOrderPosShort
+
+  "Matches the group's maximum number of observations per night, if any."
+  maximumObservationsPerNight: WhereOptionOrderPosShort
+}
+
+"""
+Matches a group constraint waiver, field by field as `GroupConstraintWaiver`
+has them, except its `groupId`: it is matched as one of the group's waivers.
+"""
+input WhereGroupConstraintWaiver {
+  AND: [WhereGroupConstraintWaiver!]
+  OR: [WhereGroupConstraintWaiver!]
+  NOT: WhereGroupConstraintWaiver
+
+  id: WhereOrderGroupConstraintWaiverId
+
+  "Matches the violation accepted."
+  violation: WhereGroupConstraintViolation
+
+  "Matches who granted the waiver and when."
+  granted: WhereAttribution
+
+  """
+  Matches who revoked the waiver and when.  `IS_NULL: true` matches an active
+  waiver, and `IS_NULL: false` a revoked one.
+  """
+  revoked: WhereOptionAttribution
+}
+
+"""
+Matches a group constraint violation, as `GroupConstraintViolation` has it.
+Whether a violation is located by element or by night follows from its code.
+"""
+input WhereGroupConstraintViolation {
+  "Matches the kind of violation."
+  code: WhereEqGroupConstraintViolationCode
+
+  "Matches the element where it happened.  Never matches a night's violation."
+  element: WhereGroupElementId
+
+  "Matches the night when it happened.  Never matches an element's violation."
+  night: WhereObservingNight
+}
+
+"""
+Matches a group element id.  A condition on the id the element doesn't have
+(say `groupId` for an observation) never matches.
+"""
+input WhereGroupElementId {
+  groupId: WhereOrderGroupId
+  observationId: WhereOrderObservationId
+}
+
+"Matches an observing night."
+input WhereObservingNight {
+  site: WhereEqSite
+
+  "Matches the local date on which the night ends."
+  date: WhereOrderDate
+}
+
+"Matches who took an action and when."
+input WhereAttribution {
+  by: WhereOrderUserId
+  at: WhereOrderTimestamp
+}
+
+"Matches who took an action, if anyone did, and when."
+input WhereOptionAttribution {
+  """
+  When `true`, matches if the action hasn't been taken.  When `false` matches if
+  it has.
+  """
+  IS_NULL: Boolean
+
+  by: WhereOrderUserId
+  at: WhereOrderTimestamp
+}
+
+input WhereOrderGroupConstraintWaiverId {
+  "Matches if the property is exactly the supplied value."
+  EQ: GroupConstraintWaiverId
+
+  "Matches if the property is not the supplied value."
+  NEQ: GroupConstraintWaiverId
+
+  "Matches if the property value is any of the supplied options."
+  IN: [GroupConstraintWaiverId!]
+
+  "Matches if the property value is none of the supplied values."
+  NIN: [GroupConstraintWaiverId!]
+
+  "Matches if the property is ordered after (>) the supplied value."
+  GT: GroupConstraintWaiverId
+
+  "Matches if the property is ordered before (<) the supplied value."
+  LT: GroupConstraintWaiverId
+
+  "Matches if the property is ordered after or equal (>=) the supplied value."
+  GTE: GroupConstraintWaiverId
+
+  "Matches if the property is ordered before or equal (<=) the supplied value."
+  LTE: GroupConstraintWaiverId
+}
+
+
+
+input WhereEqGroupConstraintViolationCode {
+  "Matches if the code is exactly the supplied value."
+  EQ: GroupConstraintViolationCode
+
+  "Matches if the code is not the supplied value."
+  NEQ: GroupConstraintViolationCode
+
+  "Matches if the code is any of the supplied options."
+  IN: [GroupConstraintViolationCode!]
+
+  "Matches if the code is none of the supplied values."
+  NIN: [GroupConstraintViolationCode!]
+}
+
+"""
+The matching groups, limited to a maximum of 1000 entries.
+"""
+type GroupSelectResult {
+  "Matching groups up to the return size limit of 1000."
+  matches: [Group!]!
+
+  "`true` when there were additional matches that were not returned."
+  hasMore: Boolean!
 }
 
 input WhereOrderGroupId {
@@ -25055,6 +26565,144 @@ input WhereOptionOrderTimestamp {
   Matches if the timestamp is ordered before or equal (<=) the supplied value.
   """
   LTE: Timestamp
+}
+
+"""
+Filters on equality or order comparisons of an optional count property.  All
+supplied criteria must match, but usually only one is selected.
+"""
+input WhereOptionOrderNonNegShort {
+  """
+  When `true`, matches if the count is not defined.  When `false` matches if
+  the count is defined.
+  """
+  IS_NULL: Boolean
+
+  "Matches if the count is exactly the supplied value."
+  EQ: NonNegShort
+
+  "Matches if the count is not the supplied value."
+  NEQ: NonNegShort
+
+  "Matches if the count is any of the supplied options."
+  IN: [NonNegShort!]
+
+  "Matches if the count is none of the supplied values."
+  NIN: [NonNegShort!]
+
+  "Matches if the count is ordered after (>) the supplied value."
+  GT: NonNegShort
+
+  "Matches if the count is ordered before (<) the supplied value."
+  LT: NonNegShort
+
+  "Matches if the count is ordered after or equal (>=) the supplied value."
+  GTE: NonNegShort
+
+  "Matches if the count is ordered before or equal (<=) the supplied value."
+  LTE: NonNegShort
+}
+
+"""
+Filters on equality or order comparisons of an optional count property.  All
+supplied criteria must match, but usually only one is selected.
+"""
+input WhereOptionOrderPosShort {
+  """
+  When `true`, matches if the count is not defined.  When `false` matches if
+  the count is defined.
+  """
+  IS_NULL: Boolean
+
+  "Matches if the count is exactly the supplied value."
+  EQ: PosShort
+
+  "Matches if the count is not the supplied value."
+  NEQ: PosShort
+
+  "Matches if the count is any of the supplied options."
+  IN: [PosShort!]
+
+  "Matches if the count is none of the supplied values."
+  NIN: [PosShort!]
+
+  "Matches if the count is ordered after (>) the supplied value."
+  GT: PosShort
+
+  "Matches if the count is ordered before (<) the supplied value."
+  LT: PosShort
+
+  "Matches if the count is ordered after or equal (>=) the supplied value."
+  GTE: PosShort
+
+  "Matches if the count is ordered before or equal (<=) the supplied value."
+  LTE: PosShort
+}
+
+"""
+Filters on equality or order comparisons of a time span property.  All supplied
+criteria must match, but usually only one is selected.
+"""
+input WhereOrderTimeSpan {
+  "Matches if the time span is exactly the supplied value."
+  EQ: TimeSpanInput
+
+  "Matches if the time span is not the supplied value."
+  NEQ: TimeSpanInput
+
+  "Matches if the time span is any of the supplied options."
+  IN: [TimeSpanInput!]
+
+  "Matches if the time span is none of the supplied values."
+  NIN: [TimeSpanInput!]
+
+  "Matches if the time span is longer than (>) the supplied value."
+  GT: TimeSpanInput
+
+  "Matches if the time span is shorter than (<) the supplied value."
+  LT: TimeSpanInput
+
+  "Matches if the time span is longer than or equal to (>=) the supplied value."
+  GTE: TimeSpanInput
+
+  "Matches if the time span is shorter than or equal to (<=) the supplied value."
+  LTE: TimeSpanInput
+}
+
+"""
+Filters on equality or order comparisons of an optional time span property.  All
+supplied criteria must match, but usually only one is selected.
+"""
+input WhereOptionOrderTimeSpan {
+  """
+  When `true`, matches if the time span is not defined.  When `false` matches if
+  the time span is defined.
+  """
+  IS_NULL: Boolean
+
+  "Matches if the time span is exactly the supplied value."
+  EQ: TimeSpanInput
+
+  "Matches if the time span is not the supplied value."
+  NEQ: TimeSpanInput
+
+  "Matches if the time span is any of the supplied options."
+  IN: [TimeSpanInput!]
+
+  "Matches if the time span is none of the supplied values."
+  NIN: [TimeSpanInput!]
+
+  "Matches if the time span is ordered after (>) the supplied value."
+  GT: TimeSpanInput
+
+  "Matches if the time span is ordered before (<) the supplied value."
+  LT: TimeSpanInput
+
+  "Matches if the time span is ordered after or equal (>=) the supplied value."
+  GTE: TimeSpanInput
+
+  "Matches if the time span is ordered before or equal (<=) the supplied value."
+  LTE: TimeSpanInput
 }
 
 """
@@ -26462,6 +28110,17 @@ input WhereTarget {
 }
 
 """
+Uncharged time filter options.  All specified items must match.
+"""
+input WhereUnchargedTime {
+  "Matches the category."
+  category: WhereEqUnchargedTimeCategory
+
+  "Matches the length of the interval."
+  duration: WhereOrderTimeSpan
+}
+
+"""
 User filter options.  All specified items must match.
 """
 input WhereUser {
@@ -26625,6 +28284,7 @@ enum ObservationWorkflowState {
   DEFINED
   READY
   ONGOING
+  SUSPENDED
   COMPLETED
 }
 

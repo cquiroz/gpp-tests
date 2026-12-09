@@ -19,6 +19,7 @@ import {
   createProgramScenario,
   editSubtitleScenario,
   observingModesScenario,
+  scorpioLongSlitScenario,
   readMixScenario,
   resolveReferenceScenario,
   roleSwitchScenario,
@@ -90,6 +91,9 @@ export default async function () {
   const piProgramId = createProgramScenario(pi, { name: `gpp-tests modes ${TESTID}` });
   scenario("observing-modes", () =>
     Boolean(piProgramId) && observingModesScenario(pi, piProgramId),
+  );
+  scenario("scorpio-long-slit", () =>
+    Boolean(piProgramId) && scorpioLongSlitScenario(pi, piProgramId),
   );
 
   // The proposal lifecycle (tickets 028 and 017), the GraphQL-level twin of

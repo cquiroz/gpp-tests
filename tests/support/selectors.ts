@@ -541,3 +541,51 @@ export const schedulingGroups = (page: Page): Locator =>
 /** The warning the tile shows when it edits several observations and some are completed. */
 export const sharedEditWarning = (page: Page): Locator =>
   page.getByTestId("explore-scheduling-shared-edit-warning");
+
+/* ── SCORPIO long slit (ScorpioLongSlitConfigPanel.scala) ─────────────────────────────
+ *
+ * The numeric inputs are found by their stable element ids; everything else by testid.
+ * The offsets editor's testids are shared with GNIRS, F2 and IGRINS-2.
+ */
+export const scorpioFpu = (page: Page): Locator => page.getByTestId("explore-scorpio-fpu");
+export const scorpioRepeats = (page: Page): Locator => page.locator("#scorpio-repeats");
+export type ScorpioChannel = "g" | "r" | "i" | "z";
+export const scorpioExposureTime = (page: Page, channel: ScorpioChannel): Locator =>
+  page.locator(`#scorpio-${channel}ExposureTime`);
+export const scorpioExposureCount = (page: Page, channel: ScorpioChannel): Locator =>
+  page.locator(`#scorpio-${channel}ExposureCount`);
+/** The × a clearable field shows while it holds a value. */
+export const clearButtonOf = (page: Page, field: Locator): Locator =>
+  page.locator(".p-inputgroup").filter({ has: field }).locator(".pl-blended-addon.pi-times");
+/** "Exposure Mode": every other mode shows it; SCORPIO forces time and count. */
+export const scorpioExposureModeDropdowns = (page: Page): Locator =>
+  page.locator("[id^=scorpio-][id$=ExposureMode]");
+export const scorpioTimelineCaption = (page: Page): Locator =>
+  page.getByTestId("explore-scorpio-timeline-caption");
+
+/** The Spatial Offsets preset dropdown ("Custom" when the pattern matches no preset). */
+export const offsetPresetDropdown = (page: Page): Locator =>
+  page.getByTestId("explore-offsets-preset");
+/** The "customized" diamond next to the preset dropdown; clicking it restores the defaults. */
+export const offsetsCustomizedAddon = (page: Page): Locator =>
+  page.getByTestId("explore-offsets-customized").locator(".fa-layers");
+export const offsetP = (page: Page, row: number): Locator => page.locator(`#explicit-offsets-${row}-p`);
+export const offsetQ = (page: Page, row: number): Locator => page.locator(`#explicit-offsets-${row}-q`);
+export const offsetRows = (page: Page): Locator => page.getByTestId("explore-offsets-row");
+const offsetRow = (page: Page, row: number): Locator =>
+  page.locator(`[data-testid="explore-offsets-row"][data-offset-row="${row}"]`);
+export const offsetGuidingToggle = (page: Page, row: number): Locator =>
+  offsetRow(page, row).getByTestId("explore-offsets-guiding");
+export const offsetRemove = (page: Page, row: number): Locator =>
+  offsetRow(page, row).getByTestId("explore-offsets-remove");
+export const offsetAdd = (page: Page): Locator => page.getByTestId("explore-offsets-add");
+
+export const revertConfigurationButton = (page: Page): Locator =>
+  page.getByTestId("explore-config-revert-configuration");
+export const revertCustomizationsButton = (page: Page): Locator =>
+  page.getByTestId("explore-config-revert-customizations");
+/** "Choose existing observing mode..." in the Configuration tile's title. */
+export const configTitleModeSelector = (page: Page): Locator =>
+  page.getByTestId("explore-config-existing-mode");
+export const configTitleModeOptions = (page: Page): Locator =>
+  page.locator(".explore-tile-title-config-selector-panel .p-dropdown-item");

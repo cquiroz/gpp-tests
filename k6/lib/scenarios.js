@@ -15,15 +15,18 @@ import {
   observationByReference,
   observationCalculated,
   observationMode,
+  observationScorpio,
   observations as observationsQuery,
   programByReference,
   programDetails,
   programs as programsQuery,
+  scorpioScience,
   setProgramReference,
+  setScorpioLongSlit,
   targets as targetsQuery,
   updateObservationSubtitle,
 } from "../../lib/odb-operations.js";
-import { MODE_TARGETS, OBSERVING_MODES } from "../../lib/observing-modes.js";
+import { MODE_TARGETS, OBSERVING_MODES, SCORPIO_EXPOSURE } from "../../lib/observing-modes.js";
 import { switchRole, userClaim } from "./auth.js";
 import { THINK_TIME_SECONDS } from "./config.js";
 import { PENDING, gql } from "./graphql.js";
@@ -379,6 +382,83 @@ export function roleSwitchScenario(dual, staffRoleId, foreignProgramId) {
         Boolean(r.after) && r.after.role.type === "staff" && r.after.role.id === staffRoleId && r.after.id === r.before.id,
       "as staff, that same program reads back": (r) =>
         Boolean(r.asStaff) && r.asStaff.program?.id === foreignProgramId,
+    },
+  );
+}
+
+/**
+ * The GraphQL twin of tests/e2e/scorpio-long-slit.spec.ts: the ODB's own SCORPIO long slit
+ * rules, which Explore's panel relies on. The channels take the requirements' exposure, g/r
+ * and i/z each hold one value (a lone g sets r; g != r is refused), signal-to-noise is
+ * refused, and the science sequence is the default four offsets times the repeats.
+ * Refusals arrive as 200-with-errors tagged `invalid_argument`, tolerated here and returned
+ * as PENDING; the schema-level ones (VIS_IR, repeats 0) answer 422 and are left out.
+ *
+ * @param {{token: string}} session a TEST_PI session
+ * @param {string} programId
+ * @returns {boolean}
+ */
+export function scorpioLongSlitScenario(session, programId) {
+  const opts = { scenario: "scorpio-long-slit" };
+  const refused = { ...opts, tolerate: ["invalid_argument"] };
+  const at = { nanometers: 700 };
+  const etm = (seconds, count) => ({ timeAndCount: { time: { seconds }, count, at } });
+  const tc = (e) => e && e.timeAndCount && [Number(e.timeAndCount.time.seconds), e.timeAndCount.count];
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+  const target = gql(session, createTarget({ programId, target: MODE_TARGETS.optical }), opts);
+  const created =
+    target &&
+    gql(
+      session,
+      createObservation({
+        programId,
+        targetIds: [target.createTarget.target.id],
+        subtitle: "scorpio-long-slit",
+        observingMode: { scorpioLongSlit: { fpu: "LONG_SLIT_1_08" } },
+        scienceRequirements: {
+          exposureTimeMode: SCORPIO_EXPOSURE,
+          spectroscopy: { wavelength: at, resolution: 1000, focalPlane: "SINGLE_SLIT" },
+        },
+      }),
+      opts,
+    );
+  const observationId = created && created.createObservation.observation.id;
+  if (!observationId) return false;
+
+  const read = gql(session, observationScorpio({ observationId }), opts);
+  const seeded = read && read.observation.observingMode?.scorpioLongSlit;
+  const set = (scorpioLongSlit, o = opts) => gql(session, setScorpioLongSlit({ observationId, scorpioLongSlit }), o);
+  const loneG = set({ g: etm(45, 2) });
+  const afterG = loneG && loneG.updateObservations.observations[0]?.observingMode?.scorpioLongSlit;
+  const unequal = set({ g: etm(10, 1), r: etm(20, 1) }, refused);
+  const signalToNoise = set({ g: { signalToNoise: { value: 10, at } }, r: { signalToNoise: { value: 10, at } } }, refused);
+  const repeats = set({ repeats: 3 });
+
+  let steps = 0;
+  for (let attempt = 0; attempt < 10 && steps !== 12; attempt++) {
+    const data = gql(session, scorpioScience({ observationId }), { ...opts, tolerate: ["sequence_unavailable"] });
+    const science = data && data !== PENDING ? data.executionConfig.scorpio?.science : null;
+    steps = science
+      ? science.nextAtom.steps.length + science.possibleFuture.reduce((n, a) => n + a.steps.length, 0)
+      : 0;
+    if (steps !== 12) sleep(1);
+  }
+
+  return check(
+    { seeded, afterG, unequal, signalToNoise, repeats, steps },
+    {
+      "scorpio: every channel takes the requirements' exposure": (r) =>
+        Boolean(r.seeded) && ["g", "r", "i", "z"].every((c) => same(tc(r.seeded[c]), [30, 2])),
+      "scorpio: four default offsets along the slit, none explicit": (r) =>
+        Boolean(r.seeded) &&
+        same(r.seeded.defaultTelescopeConfigs.alongSlit?.map((c) => Number(c.q.arcseconds)), [0, -15, 15, 0]) &&
+        r.seeded.explicitTelescopeConfigs === null,
+      "scorpio: a lone g also sets r, not i or z": (r) =>
+        Boolean(r.afterG) && same(tc(r.afterG.r), [45, 2]) && same(tc(r.afterG.i), [30, 2]),
+      "scorpio: g and r with different exposures are refused": (r) => r.unequal === PENDING,
+      "scorpio: signal-to-noise is refused": (r) => r.signalToNoise === PENDING,
+      "scorpio: three repeats give twelve science steps": (r) => Boolean(r.repeats) && r.steps === 12,
     },
   );
 }
