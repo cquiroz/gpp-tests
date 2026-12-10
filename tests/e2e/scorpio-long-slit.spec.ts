@@ -26,7 +26,7 @@ import { StandardSession, type StandardUser, loadStandardUser } from "../support
  */
 
 const pi = loadStandardUser("TEST_PI");
-const dual = loadStandardUser("TEST_DUAL");
+const coi = loadStandardUser("TEST_COI");
 const polling = { timeoutMs: 60_000, intervalMs: 1_000 };
 /** How long to wait before concluding that Explore sent nothing. */
 const QUIET_MS = 3_000;
@@ -405,19 +405,22 @@ test("SCORPIO long slit: copying and reverting the mode", async ({ browser }) =>
 });
 
 test("SCORPIO long slit: a read-only CoI cannot edit", async ({ browser }) => {
-  test.skip(!pi || !dual, "needs TEST_PI and TEST_DUAL — run stack/scripts/create-standard-users.sh");
+  test.skip(!pi || !coi, "needs TEST_PI and TEST_COI — run stack/scripts/create-standard-users.sh");
   const odb = new StandardSession(pi!).client();
-  const { programId, observationId } = await test.step("seed: TEST_DUAL as a read-only CoI", async () => {
+  const coiOdb = new StandardSession(coi!).client();
+  const { programId, observationId } = await test.step("seed: TEST_COI as a read-only CoI", async () => {
     const { programId, targetId } = await seedProgram(odb, "read-only");
     const observationId = await seedObservation(odb, programId, targetId);
+    // The ODB refuses to link a user it has never seen; any call by the user introduces it.
+    await coiOdb.run(observationScorpio({ observationId }));
     const added = await odb.run<{ addProgramUser: { programUser: { id: string } } }>(
       addProgramUser({ programId, role: "COI_RO" }),
     );
-    await odb.run(linkUser({ programUserId: added.addProgramUser.programUser.id, userId: dual!.userId }));
+    await odb.run(linkUser({ programUserId: added.addProgramUser.programUser.id, userId: coi!.userId }));
     return { programId, observationId };
   });
   const { mode } = reader(odb, observationId);
-  const { context, page } = await openObservation(browser, dual!, programId, observationId);
+  const { context, page } = await openObservation(browser, coi!, programId, observationId);
   try {
     await test.step("F1: every control is disabled, the buttons are gone", async () => {
       await waitForPanel(page);
@@ -438,8 +441,7 @@ test("SCORPIO long slit: a read-only CoI cannot edit", async ({ browser }) => {
     });
 
     await test.step("F1: the ODB ignores the CoI's edit", async () => {
-      const coi = new StandardSession(dual!).client();
-      const data = await coi.run<{ updateObservations: { observations: unknown[] } }>(
+      const data = await coiOdb.run<{ updateObservations: { observations: unknown[] } }>(
         setScorpioLongSlit({ observationId, scorpioLongSlit: { repeats: 3 } }),
       );
       // Divergence worth knowing: no error, just nothing updated.

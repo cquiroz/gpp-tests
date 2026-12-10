@@ -33,7 +33,8 @@ export type StandardUserPrefix =
   | "TEST_DUAL"
   | "TEST_PREFS"
   | "TEST_UNITS"
-  | "TEST_GUIDE";
+  | "TEST_GUIDE"
+  | "TEST_COI";
 
 const ENV_FILE = fileURLToPath(
   new URL("../../stack/.env.standard-users", import.meta.url),
