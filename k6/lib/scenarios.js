@@ -280,7 +280,7 @@ export function observingModesScenario(session, programId) {
         const { mode } = entry;
         const tolerate = ["sequence_unavailable"];
         if (mode.expectedFailure?.tolerate) tolerate.push(mode.expectedFailure.tolerate);
-        const data = gql(session, observationCalculated({ observationId: entry.observationId }), {
+        const data = gql(session, observationCalculated({ observationId: entry.observationId, itc: !mode.noItc }), {
           ...opts,
           tolerate,
         });

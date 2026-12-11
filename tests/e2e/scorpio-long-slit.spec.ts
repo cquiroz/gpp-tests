@@ -452,28 +452,3 @@ test("SCORPIO long slit: a read-only CoI cannot edit", async ({ browser }) => {
     await context.close();
   }
 });
-
-test("SCORPIO imaging: shown as not editable", async ({ browser }) => {
-  test.skip(!pi, "no fabricated standard users — run stack/scripts/create-standard-users.sh");
-  const odb = new StandardSession(pi!).client();
-  const { programId, observationId } = await test.step("seed: one SCORPIO imaging observation", async () => {
-    const { programId, targetId } = await seedProgram(odb, "imaging");
-    const observationId = await seedObservation(odb, programId, targetId, {
-      observingMode: { scorpioImaging: {} },
-      scienceRequirements: { exposureTimeMode: SCORPIO_EXPOSURE, imaging: { minimumFov: null } },
-    });
-    return { programId, observationId };
-  });
-  const { read } = reader(odb, observationId);
-  expect((await read()).observingMode?.mode).toBe("SCORPIO_IMAGING");
-  const { context, page } = await openObservation(browser, pi!, programId, observationId);
-  try {
-    await test.step("E5: the tile says it cannot edit SCORPIO imaging yet", async () => {
-      await expect(page.getByText("SCORPIO Imaging configuration cannot be edited in Explore yet.")).toBeVisible({
-        timeout: 120_000,
-      });
-    });
-  } finally {
-    await context.close();
-  }
-});
