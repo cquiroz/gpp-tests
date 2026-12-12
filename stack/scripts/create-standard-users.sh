@@ -38,6 +38,9 @@ readonly DUAL_ORCID="0000-0002-1825-0118"
 readonly PREFS_ORCID="0000-0002-1825-0126"
 readonly UNITS_ORCID="0000-0002-1825-0134"
 readonly GUIDE_ORCID="0000-0002-1825-0142"
+# A plain PI that specs add to their programs as a read-only CoI. Not TEST_DUAL: the
+# role-switch scenario's set-role retires that persona's session.
+readonly COI_ORCID="0000-0002-1825-0150"
 
 sso_psql() {
   compose exec -T postgres psql -qtAX -U "${PG_USER:-jimmy}" -d lucuma-sso -v ON_ERROR_STOP=1 -c "$1"
@@ -132,6 +135,10 @@ GUIDE_USER_ID="$(ensure_user "$GUIDE_ORCID" Test Guide)"
 GUIDE_ROLE_ID="$(ensure_role "$GUIDE_USER_ID" pi)"
 GUIDE_REFRESH_TOKEN="$(ensure_session "$GUIDE_USER_ID" "$GUIDE_ROLE_ID")"
 
+COI_USER_ID="$(ensure_user "$COI_ORCID" Test Coi)"
+COI_ROLE_ID="$(ensure_role "$COI_USER_ID" pi)"
+COI_REFRESH_TOKEN="$(ensure_session "$COI_USER_ID" "$COI_ROLE_ID")"
+
 log "minting 1-hour JWTs (re-run this script when they expire; everything else persists)"
 PI_JWT="$(mint_jwt "$PI_ROLE_ID")"
 STAFF_JWT="$(mint_jwt "$STAFF_ROLE_ID")"
@@ -139,6 +146,7 @@ DUAL_JWT="$(mint_jwt "$DUAL_ROLE_ID")"
 PREFS_JWT="$(mint_jwt "$PREFS_ROLE_ID")"
 UNITS_JWT="$(mint_jwt "$UNITS_ROLE_ID")"
 GUIDE_JWT="$(mint_jwt "$GUIDE_ROLE_ID")"
+COI_JWT="$(mint_jwt "$COI_ROLE_ID")"
 
 # A separate file, not an append to .env.generated: bootstrap rewrites that file wholesale,
 # and this one is re-runnable on its own. Both are gitignored by the same stack/.env* glob.
@@ -173,6 +181,10 @@ export TEST_GUIDE_USER_ID="$GUIDE_USER_ID"
 export TEST_GUIDE_ROLE_ID="$GUIDE_ROLE_ID"
 export TEST_GUIDE_REFRESH_TOKEN="$GUIDE_REFRESH_TOKEN"
 export TEST_GUIDE_JWT="$GUIDE_JWT"
+export TEST_COI_USER_ID="$COI_USER_ID"
+export TEST_COI_ROLE_ID="$COI_ROLE_ID"
+export TEST_COI_REFRESH_TOKEN="$COI_REFRESH_TOKEN"
+export TEST_COI_JWT="$COI_JWT"
 # Browser tests inject the refresh token as a cookie on this domain (name:
 # lucuma-refresh-token, path /, Secure, HttpOnly, SameSite=Strict).
 export SSO_COOKIE_DOMAIN="$GPP_TEST_DOMAIN"
@@ -185,6 +197,7 @@ log "dual:  $DUAL_USER_ID / pi $DUAL_ROLE_ID, staff $DUAL_STAFF_ROLE_ID"
 log "prefs: $PREFS_USER_ID / $PREFS_ROLE_ID"
 log "units: $UNITS_USER_ID / $UNITS_ROLE_ID"
 log "guide: $GUIDE_USER_ID / $GUIDE_ROLE_ID"
+log "coi:   $COI_USER_ID / $COI_ROLE_ID"
 
 # ---------------------------------------------------------------------------------------
 # The standard-user pool (ticket 017): POOL_PI_COUNT PIs and POOL_STAFF_COUNT staff, one per

@@ -95,7 +95,7 @@ for (const mode of OBSERVING_MODES) {
           const digest = await eventually(
             "an execution digest with an estimate and science atoms",
             async () => {
-              const data = await odb.run(observationCalculated({ observationId }));
+              const data = await odb.run(observationCalculated({ observationId, itc: !mode.noItc }));
               const value = data.observation.execution.digest?.value;
               return value?.estimate && value.science?.atomCount > 0 ? value : undefined;
             },
