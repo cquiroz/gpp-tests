@@ -6,9 +6,10 @@
 #
 # Implements tiers 2-3 of research/orcid-auth-testing-strategy.md, following the SQL and
 # cookie mechanics traced in research/sso-standard-user-fabrication.md: a standard user is
-# two INSERTs into the SSO database this stack owns, a browser session is one more (the
-# refresh token is stored unhashed, so the RETURNING value *is* the cookie value), and the
-# JWT is minted by the running sso container so it is signed by the keypair the ODB trusts.
+# two INSERTs into the SSO database this stack owns, a browser session is one more (SSO
+# stores only hash_refresh_token(token), so the token is derived from the user and role ids
+# and recomputed on every run, see session_token), and the JWT is minted by the running sso
+# container so it is signed by the keypair the ODB trusts.
 #
 # Idempotent: users, roles and sessions are looked up before being created, so re-running
 # only re-mints the JWTs (they expire after an hour; sessions and users live with the stack).
@@ -77,18 +78,23 @@ ensure_role() {
   printf '%s' "$role_id"
 }
 
-# ensure_session <user_id> <role_id> — prints the refresh token (the cookie value). The
-# session row picks the JWT's *active* role; it has no expiry and survives until the stack
-# is torn down, which is what makes it injectable into a browser context days later.
+# session_token <user_id SQL> <role_id SQL> — SQL for the session's refresh token (the
+# cookie value). SSO keeps only its hash (V008), so the token cannot be read back: it is md5
+# of the ids, the same on every run. Guessable, which is fine for a throwaway test stack only.
+session_token() {
+  printf "md5(%s || '/' || %s)::uuid" "$1" "$2"
+}
+
+# ensure_session <user_id> <role_id> — prints the refresh token. The session row picks the
+# JWT's *active* role; it has no expiry and survives until the stack is torn down, which is
+# what makes it injectable into a browser context days later.
 ensure_session() {
   local user_id="$1" role_id="$2" token
-  token="$(sso_psql "SELECT refresh_token FROM lucuma_session WHERE user_id = '$user_id' AND role_id = '$role_id' LIMIT 1;")"
-  if [[ -z "$token" ]]; then
-    token="$(sso_psql "
-      INSERT INTO lucuma_session (user_id, user_type, role_id)
-      VALUES ('$user_id', 'standard', '$role_id')
-      RETURNING refresh_token;")"
-  fi
+  token="$(sso_psql "
+    INSERT INTO lucuma_session (user_id, user_type, role_id, refresh_token_hash)
+    VALUES ('$user_id', 'standard', '$role_id', hash_refresh_token($(session_token "'$user_id'" "'$role_id'")))
+    ON CONFLICT (refresh_token_hash) DO NOTHING;
+    SELECT $(session_token "'$user_id'" "'$role_id'");")"
   [[ -n "$token" ]] || die "could not create or find a session for $user_id/$role_id"
   printf '%s' "$token"
 }
@@ -256,22 +262,20 @@ INSERT INTO lucuma_user (user_type, orcid_id, orcid_given_name, orcid_family_nam
 INSERT INTO lucuma_role (user_id, role_type)
   SELECT u.user_id, p.role_type::lucuma_role_type FROM pool p JOIN lucuma_user u ON u.orcid_id = p.orcid
   WHERE NOT EXISTS (SELECT 1 FROM lucuma_role r WHERE r.user_id = u.user_id AND r.role_type = p.role_type::lucuma_role_type);
-INSERT INTO lucuma_session (user_id, user_type, role_id)
-  SELECT u.user_id, 'standard', r.role_id FROM pool p
+INSERT INTO lucuma_session (user_id, user_type, role_id, refresh_token_hash)
+  SELECT u.user_id, 'standard', r.role_id, hash_refresh_token($(session_token u.user_id r.role_id)) FROM pool p
   JOIN lucuma_user u ON u.orcid_id = p.orcid
   JOIN lucuma_role r ON r.user_id = u.user_id AND r.role_type = p.role_type::lucuma_role_type
-  WHERE NOT EXISTS (SELECT 1 FROM lucuma_session s WHERE s.user_id = u.user_id AND s.role_id = r.role_id);
+  ON CONFLICT (refresh_token_hash) DO NOTHING;
 SELECT json_build_object(
   'cookieDomain', '$GPP_TEST_DOMAIN',
-  'pi', (SELECT coalesce(json_agg(json_build_object('userId', u.user_id, 'roleId', r.role_id, 'refreshToken', s.refresh_token) ORDER BY p.idx), '[]'::json)
+  'pi', (SELECT coalesce(json_agg(json_build_object('userId', u.user_id, 'roleId', r.role_id, 'refreshToken', $(session_token u.user_id r.role_id)) ORDER BY p.idx), '[]'::json)
          FROM pool p JOIN lucuma_user u ON u.orcid_id = p.orcid
          JOIN lucuma_role r ON r.user_id = u.user_id AND r.role_type = 'pi'
-         JOIN LATERAL (SELECT refresh_token FROM lucuma_session s WHERE s.user_id = u.user_id AND s.role_id = r.role_id LIMIT 1) s ON true
          WHERE p.role_type = 'pi'),
-  'staff', (SELECT coalesce(json_agg(json_build_object('userId', u.user_id, 'roleId', r.role_id, 'refreshToken', s.refresh_token) ORDER BY p.idx), '[]'::json)
+  'staff', (SELECT coalesce(json_agg(json_build_object('userId', u.user_id, 'roleId', r.role_id, 'refreshToken', $(session_token u.user_id r.role_id)) ORDER BY p.idx), '[]'::json)
          FROM pool p JOIN lucuma_user u ON u.orcid_id = p.orcid
          JOIN lucuma_role r ON r.user_id = u.user_id AND r.role_type = 'staff'
-         JOIN LATERAL (SELECT refresh_token FROM lucuma_session s WHERE s.user_id = u.user_id AND s.role_id = r.role_id LIMIT 1) s ON true
          WHERE p.role_type = 'staff'));
 SQL
   # Only a complete document replaces the previous pool; a failed psql leaves the old file.
