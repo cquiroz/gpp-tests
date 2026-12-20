@@ -197,6 +197,7 @@ test("the window editor sends every field of a timing window to the ODB", async 
       await expect(page.getByText("Invalid timing window(s), changes not saved")).toBeVisible();
       const s = await reader(odb, observationId).read();
       expect(sameInstant(first(s)?.startUtc, `${year}-03-10T10:00:00Z`), JSON.stringify(s)).toBe(true);
+      await expect(page.locator("#from-time-picker"), "the refused start is put back").toHaveValue(`${year}-03-10 10:00`);
 
       await setPickerTime(page, "from-time-picker", "12:00");
       await holds("a start of 12:00", (s) => sameInstant(first(s)?.startUtc, `${year}-03-10T12:00:00Z`));
