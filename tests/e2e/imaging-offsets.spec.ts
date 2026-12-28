@@ -28,17 +28,24 @@ const coi = loadStandardUser("TEST_COI");
 const polling = { timeoutMs: 60_000, intervalMs: 2_000 };
 /** How long to wait before concluding that Explore sent nothing. */
 const QUIET_MS = 3_000;
+/** Bounds of the pause after each save, which scales with how long the save took to land. */
+const SETTLE_MS = { min: 1_000, max: 6_000 };
 
 interface Offset {
   p: { arcseconds: number };
   q: { arcseconds: number };
 }
+interface Uniform {
+  cornerA: Offset;
+  cornerB: Offset;
+}
+
 interface Generator {
   generatorType: "NONE" | "ENUMERATED" | "RANDOM" | "SPIRAL" | "UNIFORM" | "FIXED_GRID";
   enumerated: { values: { offset: Offset; guiding: string; purpose: string }[] } | null;
   random: { size: { arcseconds: number }; center: Offset; seed: number | null; count: number | null } | null;
   spiral: { size: { arcseconds: number }; center: Offset; seed: number | null } | null;
-  uniform: { cornerA: Offset; cornerB: Offset } | null;
+  uniform: Uniform | null;
   fixedGrid: { shape: string; stepP: { arcseconds: number }; stepQ: { arcseconds: number }; center: Offset } | null;
 }
 interface Segment {
@@ -156,17 +163,23 @@ function reader(odb: OdbClient, { observationId, mode }: { observationId: string
     return { imaging: imagingOf(data), text };
   };
   const read = async () => (await readText()).imaging;
+  // A slow ODB lets Explore put a copy of the pattern older than the save back on screen,
+  // and the next edit then writes that copy over the save (seen on CI, 2026-12-28). Pausing
+  // after each save lets the stale copy and the fresh one after it land before the next edit.
   const holds = async <T>(description: string, check: (m: Imaging) => T | undefined | false) => {
     let last: unknown;
+    const started = Date.now();
+    const holding = async () => {
+      const m = (last = await read());
+      return m ? check(m) || undefined : undefined;
+    };
     try {
-      return await eventually(
-        `the ODB to hold ${description}`,
-        async () => {
-          const m = (last = await read());
-          return m ? check(m) || undefined : undefined;
-        },
-        polling,
-      );
+      await eventually(`the ODB to hold ${description}`, holding, polling);
+      const took = Date.now() - started;
+      await new Promise((resolve) => setTimeout(resolve, Math.min(Math.max(took, SETTLE_MS.min), SETTLE_MS.max)));
+      const settled = await holding();
+      if (settled === undefined) throw new Error(`the ODB held ${description}, then lost it`);
+      return settled;
     } catch (error) {
       throw new Error(`${(error as Error).message}; last read: ${JSON.stringify(last)}`);
     }
@@ -349,6 +362,7 @@ test("imaging offsets: each generator type of a segment", async ({ browser }) =>
       await holds("an explicit generator", (m) => gen0(m).generatorType === "ENUMERATED" && seg(m, 0).guiding === null);
 
       await typeInto(ui.generatorField(page, 0, "0-p"), "1");
+      await holds("offset 1 at p 1", (m) => gen0(m).enumerated?.values[0]?.offset.p.arcseconds === 1);
       await typeInto(ui.generatorField(page, 0, "0-q"), "2");
       await holds("offset 1 at (1, 2)", (m) => {
         const v = gen0(m).enumerated?.values[0];
@@ -390,14 +404,20 @@ test("imaging offsets: each generator type of a segment", async ({ browser }) =>
 
     await test.step("C4: Uniform corners", async () => {
       await pick(page, ui.segmentType(page, 0), "Uniform");
-      await typeInto(ui.generatorField(page, 0, "uniform-corner-a-p"), "1");
-      await typeInto(ui.generatorField(page, 0, "uniform-corner-a-q"), "1");
-      await typeInto(ui.generatorField(page, 0, "uniform-corner-b-p"), "5");
-      await typeInto(ui.generatorField(page, 0, "uniform-corner-b-q"), "5");
-      await holds("corners (1, 1) and (5, 5)", (m) => {
-        const u = gen0(m).uniform;
-        return u?.cornerA.p.arcseconds === 1 && u.cornerA.q.arcseconds === 1 && u.cornerB.p.arcseconds === 5 && u.cornerB.q.arcseconds === 5;
-      });
+      await holds("a uniform generator", (m) => gen0(m).uniform);
+      const corners = [
+        ["uniform-corner-a-p", 1, (u: Uniform) => u.cornerA.p],
+        ["uniform-corner-a-q", 1, (u: Uniform) => u.cornerA.q],
+        ["uniform-corner-b-p", 5, (u: Uniform) => u.cornerB.p],
+        ["uniform-corner-b-q", 5, (u: Uniform) => u.cornerB.q],
+      ] as const;
+      for (const [field, value, angle] of corners) {
+        await typeInto(ui.generatorField(page, 0, field), String(value));
+        await holds(`${field} at ${value}`, (m) => {
+          const u = gen0(m).uniform;
+          return u && angle(u).arcseconds === value;
+        });
+      }
     });
 
     await test.step("C5: Fixed Grid shape, steps and center", async () => {
@@ -406,8 +426,11 @@ test("imaging offsets: each generator type of a segment", async ({ browser }) =>
       const before = (await ui.dropdownLabel(shape).innerText()).trim();
       await shape.click();
       await ui.dropdownItems(page).filter({ hasNotText: before }).first().click();
+      await holds("another grid shape", (m) => gen0(m).fixedGrid?.shape !== "THREE_BY_THREE");
       await typeInto(ui.generatorField(page, 0, "fixed-grid-step-p"), "5");
+      await holds("step p 5", (m) => gen0(m).fixedGrid?.stepP.arcseconds === 5);
       await typeInto(ui.generatorField(page, 0, "fixed-grid-step-q"), "6");
+      await holds("step q 6", (m) => gen0(m).fixedGrid?.stepQ.arcseconds === 6);
       await typeInto(ui.generatorField(page, 0, "fixed-grid-center-p"), "1");
       await holds("the edited grid", (m) => {
         const g = gen0(m).fixedGrid;
@@ -659,6 +682,7 @@ test("imaging offsets: a pattern whose segments share a generator is summarized"
     await test.step("F3: round-up and exposures edit it without touching the pattern", async () => {
       const before = await readText();
       await ui.roundUpBox(page).click();
+      await holds("roundUp", (m) => m.roundUp);
       await typeInto(ui.exposuresPerOffset(page), "2");
       const m = await holds("roundUp and 2 exposures", (m) => m.roundUp && m.exposuresPerOffset === 2 && m);
       expect(m.pattern).toEqual(before.imaging!.pattern);
