@@ -589,3 +589,65 @@ export const configTitleModeSelector = (page: Page): Locator =>
   page.getByTestId("explore-config-existing-mode");
 export const configTitleModeOptions = (page: Page): Locator =>
   page.locator(".explore-tile-title-config-selector-panel .p-dropdown-item");
+
+/* ── Imaging offset pattern (ImagingPatternEditor.scala) ──────────────────────────────
+ *
+ * One row per segment, numbered from 0 in the ids (`offset-segment-<i>-purpose/-type/-count`,
+ * generator fields `offset-segment-<i>-generator-<field>`) and from 1 on screen. Rows, their
+ * buttons, "Add segment" and the summary carry `explore-offset-segment-*` and
+ * `explore-imaging-pattern-summary` testids (lucuma-apps #2270); the purpose and guide cells
+ * have none and go by position in the row.
+ */
+export const segmentRows = (page: Page): Locator => page.getByTestId("explore-offset-segment-row");
+export const segmentRow = (page: Page, i: number): Locator =>
+  segmentRows(page).filter({ has: page.locator(`#offset-segment-${i}-purpose`) });
+/** A row's cells: settings, purpose, type, count, guide, buttons, then the open settings. */
+const segmentCell = (page: Page, i: number, cell: number): Locator =>
+  segmentRow(page, i).locator(":scope > div").nth(cell);
+export const segmentPurpose = (page: Page, i: number): Locator =>
+  dropdownRoot(page, `offset-segment-${i}-purpose`);
+export const segmentPurposeCell = (page: Page, i: number): Locator => segmentCell(page, i, 1);
+export const segmentType = (page: Page, i: number): Locator =>
+  dropdownRoot(page, `offset-segment-${i}-type`);
+export const segmentCount = (page: Page, i: number): Locator =>
+  page.locator(`input#offset-segment-${i}-count`);
+export const segmentGuideCell = (page: Page, i: number): Locator => segmentCell(page, i, 4);
+export const segmentGuideToggle = (page: Page, i: number): Locator =>
+  segmentGuideCell(page, i).locator(".p-togglebutton");
+/** The "1", "2"… button that opens a row's generator settings. */
+export const segmentSettingsButton = (page: Page, i: number): Locator =>
+  segmentRow(page, i).getByTestId("explore-offset-segment-settings");
+export type SegmentAction = "up" | "down" | "duplicate" | "remove";
+/** Icon-only buttons with a hover tooltip and no name; the plot button before them has a testid. */
+export const segmentAction = (page: Page, i: number, action: SegmentAction): Locator =>
+  segmentRow(page, i).getByTestId(`explore-offset-segment-${action}`);
+export const segmentPlotButton = (page: Page, i: number): Locator =>
+  segmentRow(page, i).getByTestId("explore-imaging-segment-offsets");
+export const generatorField = (page: Page, i: number, field: string): Locator =>
+  page.locator(`input#offset-segment-${i}-generator-${field}`);
+export const generatorDropdown = (page: Page, i: number, field: string): Locator =>
+  dropdownRoot(page, `offset-segment-${i}-generator-${field}`);
+/** The explicit offsets list inside an open row, with the `explore-offsets-*` testids. */
+export const segmentOffsetRows = (page: Page, i: number): Locator =>
+  segmentRow(page, i).getByTestId("explore-offsets-row");
+export const segmentOffsetGuiding = (page: Page, i: number, row: number): Locator =>
+  segmentRow(page, i)
+    .locator(`[data-testid="explore-offsets-row"][data-offset-row="${row}"]`)
+    .getByTestId("explore-offsets-guiding");
+export const segmentOffsetRemove = (page: Page, i: number, row: number): Locator =>
+  segmentRow(page, i)
+    .locator(`[data-testid="explore-offsets-row"][data-offset-row="${row}"]`)
+    .getByTestId("explore-offsets-remove");
+export const segmentOffsetAdd = (page: Page, i: number): Locator =>
+  segmentRow(page, i).getByTestId("explore-offsets-add");
+export const addSegmentButton = (page: Page): Locator => page.getByTestId("explore-offset-segment-add");
+export const segmentsFooter = (page: Page): Locator => page.locator(".explore-offset-segments-footer");
+export const patternSummaryNote = (page: Page): Locator =>
+  page.getByTestId("explore-imaging-pattern-summary").getByText("Segments of this offset pattern share a generator.");
+/** The whole-pattern plot button by the title; the rows' plot buttons have their own testid. */
+export const patternPlotButton = (page: Page): Locator => page.getByTestId("explore-imaging-offsets");
+export const offsetsDialog = (page: Page): Locator => page.locator(".p-dialog").filter({ hasText: /Offsets/ });
+export const roundUpBox = (page: Page): Locator => page.locator("#round-up");
+export const exposuresPerOffset = (page: Page): Locator => page.locator("input#exposures-per-offset");
+export const variantType = (page: Page): Locator => dropdownRoot(page, "variant-type");
+export const mosPreImagingBox = (page: Page): Locator => page.locator("#mos-pre-imaging");

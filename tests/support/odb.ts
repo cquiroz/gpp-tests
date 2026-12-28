@@ -82,6 +82,15 @@ export class OdbClient {
 
   /** Runs an operation and returns `data`, throwing on any GraphQL error. */
   async run<T = any>(operation: Operation): Promise<T> {
+    const { data } = await this.runWithText<T>(operation);
+    return data;
+  }
+
+  /**
+   * Like {@link run}, plus the response body as sent. `JSON.parse` rounds integers above 2^53,
+   * such as the ODB's 64-bit offset seeds, so compare those on the text.
+   */
+  async runWithText<T = any>(operation: Operation): Promise<{ data: T; text: string }> {
     const response = await fetch(this.url, {
       method: "POST",
       headers: {
@@ -101,7 +110,8 @@ export class OdbClient {
       ]);
     }
 
-    const payload = (await response.json()) as {
+    const text = await response.text();
+    const payload = JSON.parse(text) as {
       data?: T;
       errors?: unknown[];
     };
@@ -113,7 +123,7 @@ export class OdbClient {
         { message: "response carried neither data nor errors" },
       ]);
     }
-    return payload.data;
+    return { data: payload.data, text };
   }
 }
 

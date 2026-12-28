@@ -41,6 +41,23 @@ runs:
           exit 1
         fi
 
+    # Hosted runners have come up with 443 already bound (2026-12-27 nightly, PR #13), and
+    # Caddy then fails to start. The runner is throwaway, so name the holder and free the port.
+    - name: Free ports 80 and 443
+      shell: bash
+      run: |
+        for port in 80 443; do
+          if sudo ss -Hltnp "sport = :$port" | grep -q .; then
+            echo "::warning title=Port $port in use::$(sudo ss -Hltnp "sport = :$port" | tr -s ' ')"
+            sudo fuser -k "$port/tcp" || true
+          fi
+        done
+        sleep 1
+        if sudo ss -Hltn '( sport = :80 or sport = :443 )' | grep -q .; then
+          echo "::error title=Ports still in use::$(sudo ss -Hltnp '( sport = :80 or sport = :443 )' | tr -s ' ')"
+          exit 1
+        fi
+
     - name: Boot the stack
       shell: bash
       env:
