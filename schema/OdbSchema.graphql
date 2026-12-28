@@ -1142,6 +1142,83 @@ type CloneObservationResult {
 }
 
 """
+Describes a copy of observations to another program.  The copies bring their
+targets, which are shared with identical targets already in the destination
+program, and their custom SED files.  They start with no execution history.
+"""
+input CopyObservationsInput {
+  """
+  The observations to copy, at most 100.  They must all belong to one program.
+  They are copied in the order that program lists them, whatever their order here.
+  """
+  observationIds: [ObservationId!]!
+
+  """
+  The destination program, which must differ from the observations' program.
+  """
+  destinationProgramId: ProgramId!
+
+  """
+  The group to place the copies in.  When neither this nor `afterObservationId`
+  is given the copies go to the top level of the program.
+  """
+  groupId: GroupId
+
+  """
+  An observation of the destination program to place the copies directly after.
+  May not be combined with `groupId`.
+  """
+  afterObservationId: ObservationId
+
+  """
+  Whether the finder charts linked to the observations are copied.
+  """
+  copyFinderCharts: Boolean! = false
+
+  """
+  Whether the MOS masks the observations use are copied.  When they are not, the
+  copies have no mask selected.
+  """
+  copyMosMasks: Boolean! = false
+
+  """
+  Which steps, if any, of each source's materialized sequences are copied.
+  Copied steps that use a MOS mask need `copyMosMasks`.
+  """
+  sequence: CloneSequenceMode! = NONE
+}
+
+"""
+An observation copied to another program.
+"""
+type CopiedObservation {
+  """
+  The observation the copy was made from.
+  """
+  originalObservationId: ObservationId!
+
+  """
+  The copy, in the destination program.
+  """
+  newObservation: Observation!
+}
+
+"""
+The result of copying observations to another program.
+"""
+type CopyObservationsResult {
+  """
+  The copies, in the order they were placed in the destination program.
+  """
+  copies: [CopiedObservation!]!
+
+  """
+  Always `false`: every copy is returned.
+  """
+  hasMore: Boolean!
+}
+
+"""
 Describes a target clone operation, making any edits in the `SET` parameter and replacing the target in the selected `REPLACE_IN` observations
 """
 input CloneTargetInput {
@@ -2240,10 +2317,12 @@ telescope nods between positions A and B while the detector shuffles the charge.
 
 Each value is the explicit one, where set, or else a default.  The defaults are
 those of the preset the observing mode starts with (for long slit, nodding along
-the slit) and the rest of the observation.
+the slit for a compact object) and the rest of the observation.
 
-This is the option of the long slit modes, whose presets have a default for
-every value.
+In MOS the defaults follow the design of the mask: micro shuffle before a mask
+is attached and for a micro shuffle mask, nod to sky for a band shuffle mask.
+A mask that was not designed for nod & shuffle, which is an error, has the
+defaults of an observation without a mask.
 """
 type GmosNodAndShuffleConfig {
   """
@@ -2312,8 +2391,10 @@ type GmosNodAndShuffleConfig {
   """
   Exposure at each nod position of each cycle.  A time and count exposure time
   mode sets the time of a whole step, which is then divided among the cycles
-  and the two positions, so that this is the explicit or default value only
-  when the cycles come to a whole number of it.
+  and the two positions and rounded to an even number of seconds, since each
+  nod exposes for half of it.  So this is the explicit or default value only
+  when the cycles come to a whole number of it, and a step runs for the
+  closest time to the one set that the rounding allows.
   """
   timePerPosition: TimeSpan!
 
@@ -3380,6 +3461,12 @@ input GmosSouthIfuInput {
   explicitTelescopeConfigs: [TelescopeConfigInput!]
 
   """
+  The nod & shuffle option.  It is turned off by assigning a null value, or
+  ignored by skipping it altogether.
+  """
+  nodAndShuffle: GmosNodAndShuffleConfigInput
+
+  """
   Parameters that override acquisition defaults.
   """
   acquisition: GmosSouthIfuAcquisitionInput
@@ -3486,6 +3573,12 @@ input GmosNorthMosInput {
   explicitTelescopeConfigs: [TelescopeConfigInput!]
 
   """
+  The nod & shuffle option.  It is turned off by assigning a null value, or
+  ignored by skipping it altogether.
+  """
+  nodAndShuffle: GmosNodAndShuffleConfigInput
+
+  """
   Parameters that override acquisition defaults.
   """
   acquisition: GmosNorthMosAcquisitionInput
@@ -3584,6 +3677,12 @@ input GmosSouthMosInput {
   The explicitTelescopeConfigs field may be unset by assigning a null value, or ignored by skipping it altogether
   """
   explicitTelescopeConfigs: [TelescopeConfigInput!]
+
+  """
+  The nod & shuffle option.  It is turned off by assigning a null value, or
+  ignored by skipping it altogether.
+  """
+  nodAndShuffle: GmosNodAndShuffleConfigInput
 
   """
   Parameters that override acquisition defaults.
@@ -4057,6 +4156,13 @@ type Mutation {
   ): CloneObservationResult!
 
   """
+  Copies observations to another program.  Read access to the observations'
+  program and edit access to the destination program are required.  Either
+  every observation is copied or none is.
+  """
+  copyObservations(input: CopyObservationsInput!): CopyObservationsResult!
+
+  """
   Copy this group and its contents, recursively, as a sibling of itself.
   """
   cloneGroup(input: CloneGroupInput!): CloneGroupResult!
@@ -4412,8 +4518,12 @@ type Mutation {
   """
   Accepts one violation of a group's constraints, so that it no longer counts
   against the group.  The violation must have happened: it must be one the
-  group's progress lists among its `violations`.  Anyone who may edit the
-  group may waive its violations.
+  group's progress lists among its `violations` or `permitted`.  Waiving a
+  permitted violation only acknowledges it, and keeps it accepted should the
+  group's intervals later become strict.  Waiving every `REJECTED_ELEMENT` of an
+  AND group whose elements are all rejected leaves it with nothing to observe:
+  it is `EMPTY`, and its parent leaves it out.  Anyone who may edit the group
+  may waive its violations.
   """
   waiveGroupConstraint(input: WaiveGroupConstraintInput!): WaiveGroupConstraintResult!
 
@@ -4905,6 +5015,75 @@ input OffsetInput {
 }
 
 """
+An imaging offset pattern: the offset generators and the ordered segments that
+take positions from them.  The segments are repeated, in order, until enough
+object exposures have been collected.
+"""
+type ImagingPattern {
+  "Offset generators, which the segments refer to by their position in this list."
+  generators: [TelescopeConfigGenerator!]!
+
+  segments: [ImagingSegment!]!
+}
+
+"""
+A number of positions taken from one generator, as object or sky positions.
+"""
+type ImagingSegment {
+  "Position of the generator in the pattern's `generators` list, from 0."
+  generator: NonNegInt!
+
+  purpose: OffsetPurpose!
+
+  """
+  Number of positions taken each time the pattern repeats.  Null when the
+  segment takes as many positions as the object exposures need; the pattern is
+  then run once.
+  """
+  count: PosInt
+
+  """
+  Whether the positions are guided.  Null for a generator of `ENUMERATED` type,
+  where each position has its own guide state.
+  """
+  guiding: GuideState
+}
+
+"""
+The offset generators and segments of an imaging pattern.  A pattern needs at
+least one object segment.
+"""
+input ImagingPatternInput {
+  "Offset generators, which the segments refer to by their position in this list."
+  generators: [TelescopeConfigGeneratorInput!]!
+
+  segments: [ImagingSegmentInput!]!
+}
+
+"""
+A segment of an imaging pattern.
+"""
+input ImagingSegmentInput {
+  "Position of the generator in the pattern's `generators` list, from 0."
+  generator: NonNegInt!
+
+  purpose: OffsetPurpose!
+
+  """
+  Number of positions taken each time the pattern repeats.  Omit it to take as
+  many positions as the object exposures need.  Only one segment may do so, it
+  must be an object segment, and every other segment must be a sky segment.
+  """
+  count: PosInt
+
+  """
+  Whether the positions are guided.  Defaults to guided for object and unguided
+  for sky positions.  May not be given for a generator of `ENUMERATED` type.
+  """
+  guiding: GuideState
+}
+
+"""
 An offset generator produces a series of offsets according to generator-specific
 parameters.  Only (at most) one of `enumerated`, `random`, `spiral` or `uniform`
 will be defined.  All others will be `null`.  The `generatorType` corresponds to
@@ -4950,13 +5129,14 @@ type EnumeratedTelescopeConfigGenerator {
   # Explicit offset (and guiding values).  If the list is empty then this
   # is essentially the same as `NONE`.  If the ITC prescribes _n_ steps for
   # an observation, but only _m_ < _n_ are provided, the sequence repeats.
+  # The `purpose` of a value is that of the first segment that takes it.
   values: [TelescopeConfig!]!
 }
 
 input EnumeratedTelescopeConfigGeneratorInput {
   # TelescopeConfigInput groups an offset position with a guide state (guided or not guided).
-  # Not-guided offsets are intended for sky positions.  A position's purpose is that of its
-  # list (object or sky offsets), so `explicitPurpose` may not be given.
+  # Not-guided offsets are intended for sky positions.  A position's purpose is that of the
+  # segment that takes it, so `explicitPurpose` may not be given.
   values: [TelescopeConfigInput!]!
 }
 
@@ -4966,6 +5146,9 @@ type RandomTelescopeConfigGenerator {
   size: Angle!
   center: Offset!
   seed: Long!
+
+  "When set, this many positions are generated once and then repeat."
+  count: PosInt
 }
 
 input RandomTelescopeConfigGeneratorInput {
@@ -4977,6 +5160,12 @@ input RandomTelescopeConfigGeneratorInput {
 
   "Random generator seed, which will default to a random value if not specified."
   seed: Long
+
+  """
+  When set, this many positions are generated once and then repeat.  Otherwise
+  every position is new.
+  """
+  count: PosInt
 }
 
 # A Fermat spiral pattern limited by the given size.
@@ -5043,13 +5232,19 @@ input UniformTelescopeConfigGeneratorInput {
 }
 
 enum FixedGridShape {
+  "2×2 grid without the center."
   TWO_BY_TWO
+
+  "2×2 grid with the center observed first."
+  TWO_BY_TWO_CENTER
+
+  "3×3 grid, center first."
   THREE_BY_THREE
 }
 
 """
 A fixed 2×2 or 3×3 grid of offsets spaced by `stepP` and `stepQ` around
-`center`.  The center comes first when `includeCenter` is set, then the outer
+`center`.  The center, when the shape includes it, comes first, then the outer
 ring clockwise from the largest p and q corner.  If the integration time
 calculator prescribes more steps than grid positions the pattern repeats; if
 fewer, it is truncated.
@@ -5059,7 +5254,6 @@ type FixedGridTelescopeConfigGenerator {
   stepP: Angle!
   stepQ: Angle!
   center: Offset!
-  includeCenter: Boolean!
 }
 
 input FixedGridTelescopeConfigGeneratorInput {
@@ -5073,9 +5267,6 @@ input FixedGridTelescopeConfigGeneratorInput {
 
   "Center of the grid.  Defaults to (0, 0)."
   center: OffsetInput
-
-  "Whether the center is observed first.  Defaults to false."
-  includeCenter: Boolean
 }
 
 """
@@ -7396,6 +7587,17 @@ type Subscription {
   """
   groupEdit(input: GroupEditInput): GroupEdit!
 
+  """
+  Subscribes to an event that is generated for each group in a top-level
+  group's tree whenever the groups' `standing` and `progress` are recalculated
+  in the background, or a retry of their calculation is scheduled, even if
+  neither changed, since their `calculationState` did.  If a group id is
+  provided, the event is only generated for that group.  If a program id is
+  provided then the event must correspond to a group in that program.
+  Recalculations aren't reported by `groupEdit`.
+  """
+  groupCalculationUpdate(input: GroupCalculationUpdateInput): GroupCalculationUpdate!
+
   configurationRequestEdit(
     input: ConfigurationRequestEditInput
   ): ConfigurationRequestEdit!
@@ -7612,6 +7814,18 @@ input GroupEditInput {
   programId: ProgramId
 }
 
+"""
+Input to the `groupCalculationUpdate` subscription.  Specify a program id
+and/or a group id to limit events to that program and/or group.
+"""
+input GroupCalculationUpdateInput {
+  "If set, only events for groups in this program are sent."
+  programId: ProgramId
+
+  "If set, only events for this group are sent."
+  groupId: GroupId
+}
+
 input ConfigurationRequestEditInput {
   """
   Program ID
@@ -7700,6 +7914,18 @@ type GroupEdit {
   """
   Edited group, or null if it's the top-level group.
   """
+  value: Group
+}
+
+"""
+Event sent when a group's `standing` and `progress` have been recalculated, or
+a retry of their calculation has been scheduled.
+"""
+type GroupCalculationUpdate {
+  "The id of the recalculated group."
+  groupId: GroupId!
+
+  "The recalculated group, or null if it no longer exists."
   value: Group
 }
 
@@ -8794,6 +9020,46 @@ type MaskDefinition {
   has no average.
   """
   averageSlitWidth: Angle
+
+  """
+  The nod & shuffle design of the mask, null when it was not designed for nod
+  & shuffle.  Also null for masks uploaded before the design was recorded.
+  """
+  nodAndShuffle: MaskNodAndShuffle
+}
+
+"""
+The nod & shuffle design of a MOS mask: micro shuffle, where every science
+slit has the same length, or band shuffle, where slits are confined to bands.
+"""
+type MaskNodAndShuffle {
+
+  """
+  Charge shuffle distance the mask was designed for, in unbinned pixels.
+  """
+  shuffleDistance: Int!
+
+  """
+  Detector binning the design assumes.
+  """
+  binning: Int!
+
+  """
+  Micro shuffle: the length of every science slit.  Null for band shuffle.
+  """
+  slitLength: Angle
+
+  """
+  Band shuffle: height of a science band, in unbinned pixels.  Null for micro
+  shuffle.
+  """
+  bandSize: Int
+
+  """
+  Band shuffle: offset of the band pattern, in unbinned pixels.  Null for
+  micro shuffle.
+  """
+  bandOffset: Int
 }
 
 """
@@ -12005,6 +12271,19 @@ type Flamingos2ImagingFilter {
   """
   exposureTimeMode: ExposureTimeMode!
 
+  """
+  Explicitly specified read mode for this filter in time-and-count mode.  When
+  null (Auto), the Bright read mode is used in time-and-count mode.  Always null
+  in signal-to-noise mode, where the ITC selects the read mode instead.
+  """
+  explicitReadMode: Flamingos2ReadMode
+
+  """
+  Explicitly specified reads for this filter in time-and-count mode.  When null,
+  the reads follow the read mode.  Always null in signal-to-noise mode.
+  """
+  explicitReads: Flamingos2Reads
+
 }
 
 """
@@ -12022,6 +12301,19 @@ input Flamingos2ImagingFilterInput {
   If not specified, it is taken from the observation's requirements.
   """
   exposureTimeMode: ExposureTimeModeInput
+
+  """
+  Explicit read mode for this filter in time-and-count mode.  If not specified,
+  the read mode is Auto.  Ignored, and stored as Auto, in signal-to-noise mode,
+  where the ITC selects the read mode instead.
+  """
+  explicitReadMode: Flamingos2ReadMode
+
+  """
+  Explicit reads for this filter in time-and-count mode.  If not specified, the
+  reads follow the read mode.  Ignored in signal-to-noise mode.
+  """
+  explicitReads: Flamingos2Reads
 
 }
 
@@ -12044,26 +12336,6 @@ type Flamingos2Imaging {
   Filters as initially selected when creating the imaging mode.
   """
   initialFilters: [Flamingos2ImagingFilter!]!
-
-  """
-  Default read mode.
-  """
-  defaultReadMode: Flamingos2ReadMode!
-
-  """
-  Optional explicitly specified F2 ReadMode. If set it overrides the default.
-  """
-  explicitReadMode: Flamingos2ReadMode
-
-  """
-  Default reads.
-  """
-  defaultReads: Flamingos2Reads!
-
-  """
-  Optional explicitly specified F2 Reads. If set it overrides the default.
-  """
-  explicitReads: Flamingos2Reads
 
   """
   The decker field is either explicitly specified in explicitDecker or else taken
@@ -12116,16 +12388,6 @@ input Flamingos2ImagingInput {
   unset with a null value.
   """
   filters: [Flamingos2ImagingFilterInput!]
-
-  """
-  The explicitReadMode field may be unset by assigning a null value, or ignored by skipping it altogether
-  """
-  explicitReadMode: Flamingos2ReadMode
-
-  """
-  The explicitReads field may be unset by assigning a null value, or ignored by skipping it altogether
-  """
-  explicitReads: Flamingos2Reads
 
   """
   The explicitDecker field may be unset by assigning a null value, or ignored by skipping it altogether
@@ -12704,6 +12966,13 @@ type GnirsImagingFilter {
   """
   coadds: PosInt!
 
+  """
+  Explicitly specified read mode for this filter in time-and-count mode.  When
+  null (Auto), the read mode is derived from the filter's exposure time.  Always
+  null in signal-to-noise mode, where the ITC selects the read mode instead.
+  """
+  explicitReadMode: GnirsReadMode
+
 }
 
 """
@@ -12729,6 +12998,14 @@ input GnirsImagingFilterInput {
   """
   coadds: PosInt
 
+  """
+  Explicit read mode for this filter in time-and-count mode.  If not specified,
+  the read mode is Auto: derived from the filter's exposure time.  Ignored, and
+  stored as Auto, in signal-to-noise mode, where the ITC selects the read mode
+  instead.
+  """
+  explicitReadMode: GnirsReadMode
+
 }
 
 """
@@ -12753,7 +13030,7 @@ type GnirsImagingAcquisition {
   "An explicitly specified acquisition type.  When null, the type is determined by the ITC brightness classification at sequence-generation time."
   explicitAcquisitionType: GnirsAcquisitionType
 
-  "An explicitly specified acquisition filter. When null, the filter is determined automatically from the acquisition mode and the first science filter at sequence-generation time."
+  "An explicitly specified acquisition filter. When null, the filter is determined automatically from the acquisition mode and the first science filter (K, if that is PAH) at sequence-generation time."
   explicitFilter: GnirsFilter
 
   "The sky offset of the field image, which doubles as the sky frame.  Set only when the acquisition type is FAINT."
@@ -12787,12 +13064,6 @@ type GnirsImaging {
   The camera (determines the pixel scale).
   """
   camera: GnirsCamera!
-
-  """
-  Optional explicitly specified read mode.  If not set, the read mode is
-  derived from each filter's exposure time.
-  """
-  explicitReadMode: GnirsReadMode
 
   """
   The wellDepth field is either explicitly specified in explicitWellDepth or
@@ -12858,11 +13129,6 @@ input GnirsImagingInput {
   camera: GnirsCamera
 
   """
-  The explicitReadMode field may be unset by assigning a null value, or ignored by skipping it altogether
-  """
-  explicitReadMode: GnirsReadMode
-
-  """
   The explicitWellDepth field may be unset by assigning a null value, or ignored by skipping it altogether
   """
   explicitWellDepth: GnirsWellDepth
@@ -12916,6 +13182,14 @@ type GnirsCentralWavelengthConfig {
   """
   coadds: PosInt!
 
+  """
+  Explicitly specified read mode for this central wavelength in time-and-count
+  mode.  When null (Auto), the read mode is derived from the exposure time.
+  Always null in signal-to-noise mode, where the ITC selects the read mode
+  instead, and on a telluric calibration.
+  """
+  explicitReadMode: GnirsReadMode
+
 }
 
 """
@@ -12941,6 +13215,14 @@ input GnirsCentralWavelengthConfigInput {
   chooses the coadds instead.
   """
   coadds: PosInt
+
+  """
+  Explicit read mode for this central wavelength in time-and-count mode.  If not
+  specified, the read mode is Auto: derived from the exposure time.  Ignored, and
+  stored as Auto, in signal-to-noise mode, where the ITC selects the read mode
+  instead.  A telluric calibration's read mode cannot be set.
+  """
+  explicitReadMode: GnirsReadMode
 
 }
 
@@ -12993,8 +13275,6 @@ type GnirsSpectroscopy {
   decker: GnirsDecker!
   explicitDecker: GnirsDecker
   defaultDecker: GnirsDecker!
-
-  explicitReadMode: GnirsReadMode
 
   wellDepth: GnirsWellDepth!
   explicitWellDepth: GnirsWellDepth
@@ -13100,8 +13380,6 @@ type GnirsLongSlit {
   explicitDecker: GnirsDecker
   defaultDecker: GnirsDecker!
 
-  explicitReadMode: GnirsReadMode
-
   wellDepth: GnirsWellDepth!
   explicitWellDepth: GnirsWellDepth
   defaultWellDepth: GnirsWellDepth!
@@ -13163,8 +13441,6 @@ type GnirsIfu {
   decker: GnirsDecker!
   explicitDecker: GnirsDecker
   defaultDecker: GnirsDecker!
-
-  explicitReadMode: GnirsReadMode
 
   wellDepth: GnirsWellDepth!
   explicitWellDepth: GnirsWellDepth
@@ -13293,8 +13569,6 @@ input GnirsSpectroscopyInput {
 
   explicitFocusMotorSteps: Int
 
-  explicitReadMode: GnirsReadMode
-
   explicitWellDepth: GnirsWellDepth
 
   acquisition: GnirsSpectroscopyAcquisitionInput
@@ -13341,8 +13615,6 @@ input GnirsLongSlitInput {
   explicitPrism: GnirsPrism
 
   explicitFocusMotorSteps: Int
-
-  explicitReadMode: GnirsReadMode
 
   explicitWellDepth: GnirsWellDepth
 
@@ -13393,8 +13665,6 @@ input GnirsIfuInput {
   explicitPrism: GnirsPrism
 
   explicitFocusMotorSteps: Int
-
-  explicitReadMode: GnirsReadMode
 
   explicitWellDepth: GnirsWellDepth
 
@@ -14291,22 +14561,18 @@ type GroupedImagingVariant {
   order: WavelengthOrder!
 
   """
-  Offset generator for the science object datasets. The same offset sequence is
-  created for each filter using the specified generator.
+  Where the telescope is positioned for each exposure, and in which order
+  object and sky positions are taken.
   """
-  offsets: TelescopeConfigGenerator!
+  pattern: ImagingPattern!
 
   """
-  Number of sky positions to collect before and after object datasets. For
-  example, if set to 2 there will be two sky positions before a group of object
-  exposures and two more after using the same filter as the object datasets.
+  When true every repetition of the pattern is completed, so more object
+  exposures than requested may be collected.  When false the object exposures
+  stop at the requested number, and the sky positions of the repetition that is
+  under way are still taken.
   """
-  skyCount: NonNegInt!
-
-  """
-  Offset generator to use for the sky datasets.
-  """
-  skyOffsets: TelescopeConfigGenerator!
+  roundUp: Boolean!
 
   """
   Number of consecutive science exposures to collect at each object offset
@@ -14330,26 +14596,18 @@ input GroupedImagingVariantInput {
   order: WavelengthOrder
 
   """
-  Offset generator for the science object datasets. The same offset sequence is
-  created for each filter using the specified generator.  If not specified, no
-  offsets will be used.
+  Where the telescope is positioned for each exposure, and in which order
+  object and sky positions are taken.  The pattern is replaced as a whole.
+  Defaults to object exposures with no offsets on creation.  If absent on
+  update, the current pattern is kept.
   """
-  offsets: TelescopeConfigGeneratorInput
+  pattern: ImagingPatternInput
 
   """
-  Number of sky positions to collect before and after object datasets. For
-  example, if set to 2 there will be two sky positions before a group of object
-  exposures and two more after using the same filter as the object datasets.
-  Defaults to 0 on creation.  If absent on update, the current value is kept,
-  unless switching from another variant, in which case it is reset to 0.
+  Whether every repetition of the pattern is completed.  Defaults to false on
+  creation.  If absent on update, the current value is kept.
   """
-  skyCount: NonNegInt
-
-  """
-  Offset generator to use for sky positions.  If not specified, no offsets will
-  be used.
-  """
-  skyOffsets: TelescopeConfigGeneratorInput
+  roundUp: Boolean
 
   """
   Number of consecutive science exposures to collect at each object offset
@@ -14368,22 +14626,18 @@ through the set of filters in use.
 type InterleavedImagingVariant {
 
   """
-  Offset generator for the science object datasets. The offset pattern is
-  applied to the sequence of science datasets as a whole.
+  Where the telescope is positioned for each exposure, and in which order
+  object and sky positions are taken.
   """
-  offsets: TelescopeConfigGenerator!
+  pattern: ImagingPattern!
 
   """
-  Number of sky positions to collect, per filter, before and after a series of
-  object datasets.  For example, if set to 2 and 2 filters are in use, there
-  would be 4 sky positions before (2 per filter) and 4 after (2 per filter).
+  When true every repetition of the pattern is completed, so more object
+  exposures than requested may be collected.  When false the object exposures
+  stop at the requested number, and the sky positions of the repetition that is
+  under way are still taken.
   """
-  skyCount: NonNegInt!
-
-  """
-  Offset generator to use for the sky datasets.
-  """
-  skyOffsets: TelescopeConfigGenerator!
+  roundUp: Boolean!
 
   """
   Number of consecutive science exposures to collect in one filter at each
@@ -14400,25 +14654,18 @@ Input used for specifying GMOS interleaved filter imaging.
 input InterleavedImagingVariantInput {
 
   """
-  Offset generator for the science object datasets. The offset pattern is
-  created for the sequence of science datasets as a whole.
+  Where the telescope is positioned for each exposure, and in which order
+  object and sky positions are taken.  The pattern is replaced as a whole.
+  Defaults to object exposures with no offsets on creation.  If absent on
+  update, the current pattern is kept.
   """
-  offsets: TelescopeConfigGeneratorInput
+  pattern: ImagingPatternInput
 
   """
-  Number of sky positions to collect, per filter, before and after a series of
-  object datasets.  Defaults to 0 on creation.  If absent on update, the current
-  value is kept, unless switching from another variant, in which case it is
-  reset to 0.
+  Whether every repetition of the pattern is completed.  Defaults to false on
+  creation.  If absent on update, the current value is kept.
   """
-  skyCount: NonNegInt
-
-  """
-  Offset generator to use for sky positions.  If not specified, no offsets will
-  be used.  When specifying an offset generator, the skyCount should be set to
-  a value greater than 0.
-  """
-  skyOffsets: TelescopeConfigGeneratorInput
+  roundUp: Boolean
 
   """
   Number of consecutive science exposures to collect in one filter at each
@@ -15625,6 +15872,11 @@ type GmosSouthIfu {
   initialCentralWavelength: Wavelength!
 
   """
+  The nod & shuffle option, null when the mode does not nod and shuffle.
+  """
+  nodAndShuffle: GmosNodAndShuffleConfig
+
+  """
   Parameters that override acquisition defaults.
   """
   acquisition: GmosSouthIfuAcquisition!
@@ -15844,6 +16096,11 @@ type GmosNorthMos {
   field for the wavelength that will be used in the observation.
   """
   initialCentralWavelength: Wavelength!
+
+  """
+  The nod & shuffle option, null when the mode does not nod and shuffle.
+  """
+  nodAndShuffle: GmosNodAndShuffleConfig
 
   """
   Parameters that override acquisition defaults.
@@ -16068,6 +16325,11 @@ type GmosSouthMos {
   initialCentralWavelength: Wavelength!
 
   """
+  The nod & shuffle option, null when the mode does not nod and shuffle.
+  """
+  nodAndShuffle: GmosNodAndShuffleConfig
+
+  """
   Parameters that override acquisition defaults.
   """
   acquisition: GmosSouthMosAcquisition!
@@ -16229,6 +16491,101 @@ input GoaPropertiesInput {
   privateHeader: Boolean
 }
 
+"""
+The type of a group's constraints (see `GroupConstraints`).
+"""
+enum GroupConstraintsType {
+  "The group requires all of its elements, and may constrain their timing."
+  AND
+
+  "The group requires some number of its elements, and nothing more."
+  OR
+}
+
+"""
+What a group requires of its elements.  An AND group (`AndGroupConstraints`)
+requires all of them and may constrain their timing.  An OR group
+(`OrGroupConstraints`) requires `minimumRequired` of them and nothing more.
+"""
+interface GroupConstraints {
+  "Which kind of constraints these are."
+  type: GroupConstraintsType!
+}
+
+"""
+The constraints of an AND group, which requires all of its elements.
+Inactive elements are left out, and so are rejected ones once their rejection
+is waived (see `GroupProgress`).
+"""
+type AndGroupConstraints implements GroupConstraints {
+  "Always `AND`."
+  type: GroupConstraintsType!
+
+  "Whether the elements must be completed in order."
+  ordered: Boolean!
+
+  """
+  The least time between one element's completion and the start of the
+  next, if any.
+  """
+  minimumInterval: TimeSpan
+
+  """
+  The most time between one element's completion and the completion of the
+  next, if any.  Mutually exclusive with `sameNight`.
+  """
+  maximumInterval: TimeSpan
+
+  """
+  Whether a violation of `minimumInterval` or `maximumInterval` makes the group
+  unschedulable until it is waived.  When false, the default, the violation is
+  reported in the group's `GroupProgress.permitted` and the group carries on,
+  and the intervals limit only when the next element is preferred, not when it
+  is allowed (see `GroupWindow`).  Violations of the group's other constraints
+  always make it unschedulable until waived.
+  """
+  strictIntervals: Boolean!
+
+  """
+  If true, all observations in this group must be scheduled on the same night.
+  Mutually exclusive with `maximumInterval`.
+  """
+  sameNight: Boolean!
+
+  """
+  On any night when at least one of this group's observations completes, at
+  least this many must complete that night.  Nights on which none complete are
+  unconstrained.  Null means no minimum.  A per-observation calibration group
+  (a science observation with its calibrations) counts as one observation.
+  Daytime calibrations are ignored, so it completes with its science
+  observation and any tellurics.  Mutually exclusive with `sameNight`.
+  """
+  minimumObservationsPerNight: PosShort
+
+  """
+  No more than this many of this group's observations may complete on any one
+  night.  Null means no maximum.  Counted as for `minimumObservationsPerNight`.
+  Mutually exclusive with `sameNight`.
+  """
+  maximumObservationsPerNight: PosShort
+}
+
+"""
+The constraints of an OR group, which requires some number of its elements
+and has no other constraints.
+"""
+type OrGroupConstraints implements GroupConstraints {
+  "Always `OR`."
+  type: GroupConstraintsType!
+
+  """
+  How many of the group's elements must be completed.  It never exceeds the
+  number of elements, unless the group is empty: it is lowered automatically
+  whenever elements join or leave a group that then has fewer.
+  """
+  minimumRequired: PosShort!
+}
+
 "A group of observations and other groups."
 type Group {
   id: GroupId!
@@ -16248,41 +16605,12 @@ type Group {
   "Optionally, a description."
   description: NonEmptyString
 
-  "How many do we need to complete? If this is null then it means we have to complete them all"
-  minimumRequired: NonNegShort
-
-  "Do they need to be completed in order?"
-  ordered: Boolean!
-
-  "Is there a minimum required and/or maximum allowed timespan between observations?"
-  minimumInterval: TimeSpan
-  maximumInterval: TimeSpan
-
   """
-  If true, all observations in this group must be scheduled on the same night.
-  Mutually exclusive with `maximumInterval`.
-  Only valid for AND groups.
+  What the group requires of its elements: all of them, possibly with
+  constraints on their timing, in an AND group (`AndGroupConstraints`), or
+  some number of them in an OR group (`OrGroupConstraints`).
   """
-  sameNight: Boolean!
-
-  """
-  On any night when at least one of this group's observations completes, at
-  least this many must complete that night.  Nights on which none complete are
-  unconstrained.  Null means no minimum.  Every completion counts, including an
-  OR group's extras, through the night the group completes; later ones don't.
-  A per-observation calibration group (a science observation with its
-  calibrations) counts as one observation.  Daytime calibrations are ignored,
-  so it completes with its science observation and any tellurics.  Mutually
-  exclusive with `sameNight`.
-  """
-  minimumObservationsPerNight: PosShort
-
-  """
-  No more than this many of this group's observations may complete on any one
-  night.  Null means no maximum.  Counted as for `minimumObservationsPerNight`.
-  Mutually exclusive with `sameNight`.
-  """
-  maximumObservationsPerNight: PosShort
+  constraints: GroupConstraints!
 
   "Contained elements"
   elements(includeDeleted: Boolean! = false): [GroupElement!]!
@@ -16303,7 +16631,7 @@ type Group {
   timeEstimateRange: CalculatedCategorizedTimeRange
 
   """
-  Prepared time by band ignoring `minimumRequired`, for observations that can be
+  Prepared time by band ignoring OR groups' `minimumRequired`, for observations that can be
   calculated.  In order for an observation to have an estimate, it must be
   fully defined such that a sequence can be generated for it.  All defined
   observations in every band present in the group are included.
@@ -16313,15 +16641,16 @@ type Group {
   """
   The group's progress toward satisfying its constraints: how many elements
   are complete, whether the group is complete or can no longer be completed,
-  and when and what may be observed next.  Calculated when queried, so it is
-  never out of date.  Null for a deleted group.
+  and when and what may be observed next.  Calculated in the background with
+  the group's `standing`, whose calculation state it shares: see
+  `CalculatedGroupProgress`.  Null for a deleted group.
   """
-  progress: GroupProgress
+  progress: CalculatedGroupProgress
 
   """
   Whether the groups around this one, itself included, still want work in it.
   Calculated in the background when something relevant changes (or when time
-  passing may change it), so it may briefly lag `progress`: see
+  passing may change it), together with `progress`: see
   `CalculatedGroupStanding`.  Null for a deleted group.
   """
   standing: CalculatedGroupStanding
@@ -16361,8 +16690,9 @@ enum GroupStatus {
   """
   The group has nothing to observe: no elements, or only inactive observations,
   observations declared complete without ever having been observed, daytime
-  calibrations, the calibrations of a science observation left out, and empty
-  subgroups.  Its parent group leaves it out.  (Group
+  calibrations, the calibrations of a science observation left out, empty
+  subgroups, and elements rejected for their QA state whose rejections are
+  waived (see `GroupProgress.waived`).  Its parent group leaves it out.  (Group
   progress ignores daytime calibrations, which may be taken the following day.)
   """
   EMPTY
@@ -16434,10 +16764,18 @@ enum GroupConstraintViolationCode {
   OBSERVATIONS_PER_NIGHT_MULTIPLE_SITES
 
   """
-  Too few elements remain to complete the group: fewer than its minimum are
-  viable (not inactive, nor rejected for their QA state), or, in a group with no
-  minimum, which requires all of its elements, one has been rejected.  Setting a
-  minimum lets a replacement observation take a rejected one's place.
+  An element of an AND group was rejected for its QA state (see
+  `GroupProgress`), so it can never count as complete.  The group needs it until
+  a waiver accepts the rejection, which takes the element out of the group's
+  requirement.  To replace it, add a new element to the group and waive the
+  rejected one.
+  """
+  REJECTED_ELEMENT
+
+  """
+  Too few elements remain to reach an OR group's `minimumRequired`: fewer are
+  viable (not inactive, nor rejected for their QA state).  A replacement
+  observation may take a rejected one's place, or the minimum may be lowered.
   """
   INSUFFICIENT_ELEMENTS
 
@@ -16446,28 +16784,52 @@ enum GroupConstraintViolationCode {
 }
 
 """
+One of a `GroupWindow`'s intervals.  Fitting an observation into it (say, by
+its time estimate) is left to the scheduler.
+"""
+type GroupWindowInterval {
+  "The earliest time the next element may start."
+  start: Timestamp!
+
+  "The latest time the next element may finish.  Null if nothing limits it."
+  end: Timestamp
+}
+
+"""
 When the next element of a group may be observed, given the completions so far.
+
+The window distinguishes a preferred interval from an allowed one.  `allowed`
+is when the element may be observed without making the group unschedulable.
+`preferred` is `allowed` trimmed to fit the group's `minimumInterval` and
+`maximumInterval` (see `AndGroupConstraints`), and so always lies within it.
+When `strictIntervals` is true, the intervals limit `allowed` too, and the two are the same.  Otherwise
+`allowed` ignores them.  A waiver that accepts an interval's violation lifts
+that interval from `allowed` alone, as if it weren't strict.
+
 The window reflects only the group's own constraints.  The program's active
 period and each observation's timing windows also apply, and are left to the
 scheduler to combine with it.
 """
 type GroupWindow {
   """
-  The earliest time the next element may start, per the minimum interval, or
-  the end of the night in progress once it holds the group's maximum
-  observations per night.
+  `allowed`, trimmed to start no earlier than `minimumInterval` after the last
+  completion, and to end no later than `maximumInterval` after it.  The element
+  is late once this has ended, by the time since.  Null when trimming leaves
+  nothing, as when the night ends before the minimum interval has passed, or
+  the next night starts after the maximum.
   """
-  start: Timestamp!
+  preferred: GroupWindowInterval
 
   """
-  The latest time the next element may finish, per the maximum interval, the
-  end of the night for a same-night group, or the end of the night in progress
-  while it is short of the group's minimum observations per night.  Null if
-  there is no such limit.
-  Fitting an observation into the window (say, by its time estimate) is left to
-  the scheduler.
+  When the next element may be observed without making the group
+  unschedulable.  It starts at the last completion, or later: after a strict
+  minimum interval, or at the end of the night in progress once it holds the
+  group's maximum observations per night.  It ends at the earliest of: after a
+  strict maximum interval, the end of the night for a same-night group, and the
+  end of the night in progress while it is short of the group's minimum
+  observations per night.
   """
-  end: Timestamp
+  allowed: GroupWindowInterval!
 }
 
 """
@@ -16490,32 +16852,42 @@ observation is assumed to be good, so that group progress never sends the
 scheduler back into a group without a QA decision.  The calibrations in a
 per-observation calibration group go with their science observation: they are
 left out when it is, and rejected when it is.  A subgroup with only rejected
-elements is itself rejected.  A group with no `minimumRequired` requires all of
-its elements, rejected ones included, so it is `UNSCHEDULABLE` until a minimum
-is set.  With a minimum, rejected elements are left out, and a replacement (a
-new observation) may take a rejected one's place.  A rejection can still break
-the group's time constraints (its intervals, same night, or observations per
-night), or the order of an ordered group whose later elements are already
-complete, since the completions left are checked without it, and a replacement
-observed later can't undo that.
+elements is itself rejected, unless it is an AND group whose rejections are
+all waived (see below).
+
+An AND group requires all of its elements, so each rejected one is a
+`REJECTED_ELEMENT` violation that makes it `UNSCHEDULABLE` until waived.  A
+waived rejection is taken out of the group's requirement, and the group carries
+on with its other elements: add a new one to replace it.
+
+An AND group whose elements are all rejected can recover in two ways.  While
+any of its rejections is unwaived, it is `UNSCHEDULABLE`, and its parent sees
+it as a rejected element, which the parent may waive instead.  Once every
+rejection is waived, it has nothing left to observe: it is `EMPTY`, listing the
+waivers in `waived`, and its parent leaves it out.
+
+A rejection can also break an AND group's time constraints (its intervals,
+same night, or observations per night), or the order of an ordered group whose
+later elements are already complete, since the completions left are checked
+without it.  An OR group leaves rejected elements out, and a
+replacement (a new observation) may take a rejected one's place.
 """
 type GroupProgress {
   status: GroupStatus!
 
   """
   The number of the group's complete elements that count toward it, a subgroup
-  counting as one element.  An ordered group's elements after the first
-  `required` don't count, nor do an unordered group's completions after it is
-  complete.  Always zero while empty or pending, and fewer than `required` while
-  ongoing, except in a group with a minimum observations per night whose night
-  in progress is short of it and may still take an extra observation.
+  counting as one element.  An OR group's completions after it is complete
+  don't count.  Always zero while empty or pending, and fewer than `required`
+  while ongoing.
   """
   completed: NonNegInt!
 
   """
-  The number of elements the group requires: its `minimumRequired`, or, when
-  that is unset, every element that isn't left out (see `GroupStatus.EMPTY`),
-  rejected ones included.  Zero only when empty.
+  The number of elements the group requires: an OR group's `minimumRequired`,
+  or, for an AND group, every element that isn't left out (see
+  `GroupStatus.EMPTY`), rejected ones included unless their rejection is
+  waived.  Zero only when empty.
   """
   required: NonNegInt!
 
@@ -16527,17 +16899,28 @@ type GroupProgress {
 
   """
   Why the group can no longer be completed: the violations of its constraints
-  that no waiver accepts.  Empty unless unschedulable.  A subgroup's own
-  violations are on its own `progress`.
+  that are neither waived nor permitted.  Empty unless unschedulable.  A
+  subgroup's own violations are on its own `progress`.
   """
   violations: [GroupConstraintViolation!]!
 
   """
   The waivers that accept violations of the group's constraints which would
   otherwise make it unschedulable.  An ongoing, complete or unschedulable group
-  may have them.
+  may have them, and so may an empty one: the waivers of its rejected elements,
+  when waiving them all is why nothing is left.
   """
   waived: [GroupConstraintWaiver!]!
+
+  """
+  The violations of the group's constraints that its own settings permit, so
+  that they don't make it unschedulable and need no waiver: for now, the
+  `MINIMUM_INTERVAL` and `MAXIMUM_INTERVAL` violations of a group whose
+  intervals aren't strict (see `AndGroupConstraints.strictIntervals`).  A violation that a
+  waiver accepts is listed by its waiver in `waived` instead.  An ongoing,
+  complete or unschedulable group may have them.
+  """
+  permitted: [GroupConstraintViolation!]!
 }
 
 """
@@ -16552,7 +16935,7 @@ type GroupConstraintViolation {
   """
   For `ORDER`, the element that completed before an earlier one.  For
   `MINIMUM_INTERVAL` and `MAXIMUM_INTERVAL`, the element whose completion the
-  interval is measured from.
+  interval is measured from.  For `REJECTED_ELEMENT`, the rejected element.
   """
   element: GroupElementId
 
@@ -16586,10 +16969,15 @@ type ObservingNight {
 
 """
 The acceptance of one violation of a group's constraints, say because the PI
-judged data taken at the wrong time usable.  A waived violation no longer
+judged data taken at the wrong time usable, or no longer needs an element
+rejected for its QA state.  A waived violation no longer
 counts against the group, while the constraint itself stays as written, so
 that any other violation is still caught.  A waiver is granted only for a
 violation that has happened.  A revoked waiver is kept, but no longer applies.
+
+A waiver outlives edits of the group's constraints, a change to an OR group
+included: it stays active, applying whenever its violation is found again,
+until it is revoked.
 """
 type GroupConstraintWaiver {
   id: GroupConstraintWaiverId!
@@ -16610,8 +16998,8 @@ type GroupConstraintWaiver {
 """
 A violation of a group's constraints to waive, identified as
 `GroupConstraintViolation` identifies it: its kind and where in the group it
-happened.  `element` is required for `ORDER`, `MINIMUM_INTERVAL` and
-`MAXIMUM_INTERVAL`, and `night` for `SAME_NIGHT`,
+happened.  `element` is required for `ORDER`, `MINIMUM_INTERVAL`,
+`MAXIMUM_INTERVAL` and `REJECTED_ELEMENT`, and `night` for `SAME_NIGHT`,
 `OBSERVATIONS_PER_NIGHT_MINIMUM` and `OBSERVATIONS_PER_NIGHT_MAXIMUM`.  Other
 kinds can't be waived.
 """
@@ -16726,6 +17114,11 @@ running out.  Until then `calculationState` is `PENDING` (or `RETRY`, after a
 failed calculation), and `value` is the standing last calculated, which may be
 out of date in either direction.  It is `READY` once the standing reflects
 everything recorded.
+
+Each time the standing is recalculated, or a retry is scheduled, the group,
+and every other group in its top-level group's tree, is reported by the
+`groupCalculationUpdate` subscription, even when the value didn't change,
+since `calculationState` did.
 """
 type CalculatedGroupStanding {
   "The current state of the background calculation."
@@ -16733,6 +17126,27 @@ type CalculatedGroupStanding {
 
   "The standing, as last calculated."
   value: GroupStanding!
+}
+
+"""
+A group's progress, as last calculated in the background, together with its
+standing (`CalculatedGroupStanding`), whose calculation state it shares.
+
+The progress is recalculated whenever something that may change it happens:
+a change to the group or one of its observations, an observation in its tree
+starting or completing, or the time for observing a group's next element
+running out, or no longer being preferred.  Until then `calculationState` is
+`PENDING` (or `RETRY`, after a failed calculation), and `value` is the progress
+last calculated, which may be out of date.  It is `READY` once the progress
+reflects everything recorded.  As for the standing, each recalculation is
+reported by `groupCalculationUpdate`.
+"""
+type CalculatedGroupProgress {
+  "The current state of the background calculation."
+  calculationState: CalculationState!
+
+  "The progress, as last calculated.  Null until the group is first calculated."
+  value: GroupProgress
 }
 
 """
@@ -16781,35 +17195,51 @@ input GroupElementInput @oneOf {
   observationId: ObservationId
 }
 
-input GroupPropertiesInput {
-  "Group name (optional)."
-  name: NonEmptyString
+"""
+What a group requires of its elements, as `GroupConstraints` describes.
+Exactly one of the fields must be given.
+"""
+input GroupConstraintsInput @oneOf {
+  "An AND group, which requires all of its elements."
+  and: AndGroupConstraintsInput
 
-  "Group description (optional)."
-  description: NonEmptyString
+  "An OR group, which requires some number of its elements."
+  or: OrGroupConstraintsInput
+}
 
-  """
-  Minimum number of elements to be observed. If unspecified then all elements
-  will be observed. If specified it must be at least 1. For a non-empty group it
-  may not exceed the number of elements the group already has; an empty group
-  accepts any positive value. It is lowered automatically if elements are later
-  removed, but is left alone once the group is empty.
-  """
-  minimumRequired: NonNegShort
-
-  "If true, elements will be observed in order. Defaults to false if left unspecified."
+"""
+An AND group's constraints, as in `AndGroupConstraints`.  A field left out is
+unchanged when editing an AND group, and otherwise takes its default: false,
+or null (no constraint).
+"""
+input AndGroupConstraintsInput {
+  "If true, elements will be observed in order."
   ordered: Boolean
 
-  "If specified, elements will be separated by at least `minimumInterval`."
+  """
+  If specified, elements will be separated by at least `minimumInterval`.  It
+  may not exceed `maximumInterval`.
+  """
   minimumInterval: TimeSpanInput
 
-  "If specified, elements will be separated by at most `maximumInterval`."
+  """
+  If specified, elements will be separated by at most `maximumInterval`.
+  Mutually exclusive with `sameNight`.
+  """
   maximumInterval: TimeSpanInput
 
   """
+  If true, a violation of the minimum or maximum interval makes the group
+  unschedulable until it is waived.  If false, the violation is permitted and
+  the group carries on.  A change applies to the violations that have already
+  happened: turning it on makes every permitted interval violation that isn't
+  waived count against the group, and turning it off permits them.
+  """
+  strictIntervals: Boolean
+
+  """
   If true, all observations in this group must be scheduled on the same night.
-  Mutually exclusive with `maximumInterval`.
-  Only valid for AND groups.
+  Mutually exclusive with `maximumInterval` and the per-night limits.
   """
   sameNight: Boolean
 
@@ -16828,6 +17258,36 @@ input GroupPropertiesInput {
   `minimumObservationsPerNight`.  Mutually exclusive with `sameNight`.
   """
   maximumObservationsPerNight: PosShort
+}
+
+"An OR group's constraints, as in `OrGroupConstraints`."
+input OrGroupConstraintsInput {
+  """
+  How many of the group's elements must be observed.  For a non-empty group it
+  may not exceed the number of elements the group already has; an empty group
+  accepts any value, which is lowered to the number of its first elements when
+  they are added.  It is lowered automatically if elements are later removed,
+  but is left alone once the group is empty.
+  """
+  minimumRequired: PosShort!
+}
+
+input GroupPropertiesInput {
+  "Group name (optional)."
+  name: NonEmptyString
+
+  "Group description (optional)."
+  description: NonEmptyString
+
+  """
+  What the group requires of its elements: `and` for an AND group, `or` for
+  an OR group.  When creating a group, it is an AND group with the default
+  settings unless this says otherwise.  When editing, the fields given change
+  as usual if the group is already of that type; otherwise the group becomes
+  that type, dropping its old type's settings and starting from the new
+  type's defaults plus the fields given.  It cannot be set to null.
+  """
+  constraints: GroupConstraintsInput
 
   "Parent group (optional). If specified then parent index must also be specified."
   parentGroup: GroupId
@@ -17418,6 +17878,15 @@ enum ScorpioVisReadoutMode {
 }
 
 """
+SCORPIO focal plane mask of a step.
+"""
+enum ScorpioFpuMaskType {
+  IMAGING
+  LONG_SLIT
+  COLD_BLOCK
+}
+
+"""
 SCORPIO disperser.
 """
 enum ScorpioDisperser {
@@ -17443,14 +17912,23 @@ type ScorpioVisChannel {
 
 """
 SCORPIO instrument configuration for a single step.  Only the visible channels
-and the long slit are represented.  A channel that is off is null.
+are represented.  A channel that is off is null.
 """
 type ScorpioDynamic {
   g: ScorpioVisChannel
   r: ScorpioVisChannel
   i: ScorpioVisChannel
   z: ScorpioVisChannel
-  fpu: ScorpioFpu!
+
+  """
+  Focal plane mask in use.
+  """
+  fpuMask: ScorpioFpuMaskType!
+
+  """
+  The slit, when the focal plane mask is LONG_SLIT.
+  """
+  fpu: ScorpioFpu
   disperser: ScorpioDisperser!
 }
 
@@ -17685,6 +18163,12 @@ type ScorpioImaging {
   channelSelection: ScorpioChannelSelection!
 
   """
+  Number of science object steps, one at each offset.  Each step takes the
+  exposure count of every channel.  Sky steps are not included.
+  """
+  stepCount: PosInt!
+
+  """
   Exposure time mode of the g channel.  It has the same exposure time and count
   as r, which shares its detector controller.
   """
@@ -17709,19 +18193,18 @@ type ScorpioImaging {
   z: ExposureTimeMode!
 
   """
-  Offset generator for the science object datasets.
+  Where the telescope is positioned for each step, and in which order object
+  and sky positions are taken.
   """
-  offsets: TelescopeConfigGenerator!
+  pattern: ImagingPattern!
 
   """
-  Number of sky positions to collect before and after the object datasets.
+  When true every repetition of the pattern is completed, so more object steps
+  than `stepCount` may be collected.  When false the object steps stop at
+  `stepCount`, and the sky positions of the repetition that is under way are
+  still taken.
   """
-  skyCount: NonNegInt!
-
-  """
-  Offset generator for the sky positions.
-  """
-  skyOffsets: TelescopeConfigGenerator!
+  roundUp: Boolean!
 
 }
 
@@ -17740,6 +18223,12 @@ input ScorpioImagingInput {
   the value used when skipped.  It cannot be unset with a null value.
   """
   channelSelection: ScorpioChannelSelection
+
+  """
+  Number of science object steps, one at each offset.  Defaults to 1 on create.
+  It cannot be unset with a null value.
+  """
+  stepCount: PosInt
 
   """
   Exposure time mode of the g channel.  It cannot be unset with a null value.
@@ -17762,22 +18251,19 @@ input ScorpioImagingInput {
   z: ExposureTimeModeInput
 
   """
-  Offset generator for the science object datasets.  If not specified, no
-  offsets are used.  May be unset by assigning a null value.
+  Where the telescope is positioned for each step, and in which order object
+  and sky positions are taken.  The pattern is replaced as a whole.  Defaults
+  to object steps with no offsets on creation.  If absent on update, the
+  current pattern is kept.  It cannot be unset with a null value.
   """
-  offsets: TelescopeConfigGeneratorInput
+  pattern: ImagingPatternInput
 
   """
-  Number of sky positions to collect before and after the object datasets.
-  Defaults to 0 on create.  It cannot be unset with a null value.
+  Whether every repetition of the pattern is completed.  Defaults to false on
+  creation.  If absent on update, the current value is kept.  It cannot be
+  unset with a null value.
   """
-  skyCount: NonNegInt
-
-  """
-  Offset generator for the sky positions.  If not specified, no offsets are
-  used.  May be unset by assigning a null value.
-  """
-  skyOffsets: TelescopeConfigGeneratorInput
+  roundUp: Boolean
 
 }
 
@@ -18656,7 +19142,8 @@ type Observation {
   Whether the groups around the observation still want it: its group's
   standing, or viable outside any group.  Independent of the workflow state.
   Calculated in the background, like the group's: see
-  `CalculatedGroupStanding`.
+  `CalculatedGroupStanding`.  Its recalculation is reported by its group's
+  `groupCalculationUpdate` event, not by `observationEdit`.
   """
   groupStanding: CalculatedGroupStanding!
 
@@ -20066,7 +20553,7 @@ type Program {
   timeEstimateRange: CalculatedCategorizedTimeRange
 
   """
-  Prepared time by band ignoring `minimumRequired` in groups, for observations
+  Prepared time by band ignoring OR groups' `minimumRequired`, for observations
   that can be calculated.  In order for an observation to have an estimate, it
   must be fully defined such that a sequence can be generated for it.  All
   defined observations in every band present in the program are included.
@@ -20950,6 +21437,20 @@ type Query {
 
     "Filters the matches, and so the totals."
     WHERE: WhereUnchargedTime
+
+    """
+    Starts the matches at the entry that starts at this time, or at the next one
+    if none does.  Entries at a site never overlap, so no two start at the same
+    time.  Doesn't affect the totals.
+    """
+    OFFSET_AT: Timestamp
+
+    """
+    Starts the matches after the entry that starts at this time.  To get the
+    matches that follow a result with `hasMore`, pass the start of its last
+    match.  Doesn't affect the totals.
+    """
+    OFFSET_AFTER: Timestamp
 
     """
     Limits the result to at most this number of matches (but never more than
@@ -23292,6 +23793,11 @@ enum CalibrationRole {
   CalibrationRole DaytimeMaskImage
   """
   DAYTIME_MASK_IMAGE
+
+  """
+  CalibrationRole DaytimeDark
+  """
+  DAYTIME_DARK
 }
 
 """
@@ -23550,8 +24056,10 @@ type TargetEnvironment {
 
   """
   The default guide probe for the observing mode and asterism track type. Null
-  when the observation has no observing mode or targets, or when the mode does
-  not support guiding.
+  when the observation has no observing mode or targets, when the mode does not
+  support guiding, or when the observation is a day calibration (twilights
+  included), which is not guided.  GMOS nod & shuffle guides with the GMOS
+  OIWFS only, so it has no default for a nonsidereal target.
   """
   defaultGuideProbe: GuideProbe
 
@@ -24032,7 +24540,13 @@ The matching uncharged time entries, up to `LIMIT` or the maximum of 1000, and
 the totals of every match.
 """
 type UnchargedTimeSelectResult {
-  "Totals of everything that matches `WHERE`, including any matches beyond `LIMIT`."
+  """
+  Totals of everything that matches `WHERE`, including matches before
+  `OFFSET_AT` or `OFFSET_AFTER` and beyond `LIMIT`.  They are worked out
+  again for each request, so if time is reported or changes while a client
+  pages through the matches, the totals of the later pages include it, even if
+  it comes before their offset.
+  """
   totals: UnchargedTimeTotals!
 
   "Matching uncharged time entries, in time order, up to `LIMIT` or the maximum of 1000."
@@ -25498,18 +26012,55 @@ input WhereGroup {
   "Matches whether the group has any waiver, revoked ones included."
   hasWaiver: WhereBoolean
 
-  "Matches whether the group has an active (unrevoked) waiver."
+  """
+  Matches whether the group has an active (unrevoked) waiver, whether or not
+  its violation is found now: an OR group keeps the waivers it had as an AND
+  group.
+  """
   hasActiveWaiver: WhereBoolean
 
   "Matches whether the group is managed by the system."
   system: WhereBoolean
 
-  """
-  Matches how many of the group's elements must be observed.  Null means all
-  of them, so `IS_NULL: true` matches groups that require every element.
-  """
-  minimumRequired: WhereOptionOrderNonNegShort
+  "Matches the group's constraints (`Group.constraints`)."
+  constraints: WhereGroupConstraints
+}
 
+"""
+Matches a group's constraints (`GroupConstraints`).  `and` matches only AND
+groups and `or` only OR groups, so giving both matches nothing.
+"""
+input WhereGroupConstraints {
+  "Matches the type of the constraints."
+  type: WhereEqGroupConstraintsType
+
+  "Matches an AND group whose constraints match."
+  and: WhereAndGroupConstraints
+
+  "Matches an OR group whose constraints match."
+  or: WhereOrGroupConstraints
+}
+
+"""
+Filters on equality (or not) of a group's constraints type and the supplied
+criteria.  All supplied criteria must match, but usually only one is selected.
+"""
+input WhereEqGroupConstraintsType {
+  "Matches if the type is exactly the supplied value."
+  EQ: GroupConstraintsType
+
+  "Matches if the type is not the supplied value."
+  NEQ: GroupConstraintsType
+
+  "Matches if the type is any of the supplied options."
+  IN: [GroupConstraintsType!]
+
+  "Matches if the type is none of the supplied values."
+  NIN: [GroupConstraintsType!]
+}
+
+"Matches an AND group's constraints (`AndGroupConstraints`)."
+input WhereAndGroupConstraints {
   "Matches whether the group's elements must be observed in order."
   ordered: WhereBoolean
 
@@ -25519,6 +26070,9 @@ input WhereGroup {
   "Matches the group's maximum interval between elements, if any."
   maximumInterval: WhereOptionOrderTimeSpan
 
+  "Matches whether violations of the group's intervals make it unschedulable."
+  strictIntervals: WhereBoolean
+
   "Matches whether the group's elements must all be observed in one night."
   sameNight: WhereBoolean
 
@@ -25527,6 +26081,12 @@ input WhereGroup {
 
   "Matches the group's maximum number of observations per night, if any."
   maximumObservationsPerNight: WhereOptionOrderPosShort
+}
+
+"Matches an OR group's constraints (`OrGroupConstraints`)."
+input WhereOrGroupConstraints {
+  "Matches how many of the group's elements must be observed."
+  minimumRequired: WhereOrderPosShort
 }
 
 """
@@ -26568,39 +27128,33 @@ input WhereOptionOrderTimestamp {
 }
 
 """
-Filters on equality or order comparisons of an optional count property.  All
-supplied criteria must match, but usually only one is selected.
+Filters on equality or order comparisons of a count property.  All supplied
+criteria must match, but usually only one is selected.
 """
-input WhereOptionOrderNonNegShort {
-  """
-  When `true`, matches if the count is not defined.  When `false` matches if
-  the count is defined.
-  """
-  IS_NULL: Boolean
-
+input WhereOrderPosShort {
   "Matches if the count is exactly the supplied value."
-  EQ: NonNegShort
+  EQ: PosShort
 
   "Matches if the count is not the supplied value."
-  NEQ: NonNegShort
+  NEQ: PosShort
 
   "Matches if the count is any of the supplied options."
-  IN: [NonNegShort!]
+  IN: [PosShort!]
 
   "Matches if the count is none of the supplied values."
-  NIN: [NonNegShort!]
+  NIN: [PosShort!]
 
   "Matches if the count is ordered after (>) the supplied value."
-  GT: NonNegShort
+  GT: PosShort
 
   "Matches if the count is ordered before (<) the supplied value."
-  LT: NonNegShort
+  LT: PosShort
 
   "Matches if the count is ordered after or equal (>=) the supplied value."
-  GTE: NonNegShort
+  GTE: PosShort
 
   "Matches if the count is ordered before or equal (<=) the supplied value."
-  LTE: NonNegShort
+  LTE: PosShort
 }
 
 """
