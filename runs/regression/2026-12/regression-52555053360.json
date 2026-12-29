@@ -1,0 +1,416 @@
+{
+  "schemaVersion": 1,
+  "testid": "regression-52555053360",
+  "suite": "regression",
+  "environment": "ephemeral",
+  "startedAt": "2026-12-29T15:41:53.000Z",
+  "endedAt": "2026-12-29T16:11:41.564Z",
+  "durationSeconds": 1788.564,
+  "outcome": "flaky",
+  "thresholds": {
+    "mode": "baseline",
+    "breaches": []
+  },
+  "images": {
+    "sso": "registry.heroku.com/lucuma-sso-dev/web@sha256:53e479a6c87d2fe748a8d2825de51ba618badc8ece5804308c6f93aeb8629f7e",
+    "odb": "registry.heroku.com/lucuma-postgres-odb-dev/web@sha256:6dce7aa8418506c3916e27e8f24b365c73d704170256a36e2bd306f5c9dd4692",
+    "itc": "registry.heroku.com/itc-dev/web@sha256:86190565e8d4dcc77f08d18dbcc16ac50530c9f2383c227396d28d4fd8691296",
+    "obscalc": "registry.heroku.com/lucuma-postgres-odb-dev/obscalc@sha256:0e9c79d80485b0622879ed49737858fabcec6bf62fe6967ff91856af8be26a7e"
+  },
+  "scenarios": [
+    {
+      "name": "constraints edited in Explore reach the ODB",
+      "status": "flaky",
+      "durationSeconds": 184.73
+    },
+    {
+      "name": "staff add a daytime calibration from the obs tree and edit its instrument and sets",
+      "status": "passed",
+      "durationSeconds": 47.51
+    },
+    {
+      "name": "program and observation references in the URL open the page they name",
+      "status": "passed",
+      "durationSeconds": 39.478
+    },
+    {
+      "name": "the Getting Started guide opens from the top bar, and User Preferences hides and restores the button",
+      "status": "passed",
+      "durationSeconds": 42.55
+    },
+    {
+      "name": "imaging offsets: the default pattern, round-up and exposures per offset",
+      "status": "passed",
+      "durationSeconds": 50.808
+    },
+    {
+      "name": "imaging offsets: round-up on an interleaved variant",
+      "status": "passed",
+      "durationSeconds": 31.266
+    },
+    {
+      "name": "imaging offsets: each generator type of a segment",
+      "status": "flaky",
+      "durationSeconds": 305.82
+    },
+    {
+      "name": "imaging offsets: an API random count survives an edit",
+      "status": "passed",
+      "durationSeconds": 36.307
+    },
+    {
+      "name": "imaging offsets: adding, locking, counting and removing segments",
+      "status": "flaky",
+      "durationSeconds": 182.516
+    },
+    {
+      "name": "imaging offsets: moving and duplicating segments",
+      "status": "passed",
+      "durationSeconds": 43.856
+    },
+    {
+      "name": "imaging offsets: rows write the generator of the all segment first",
+      "status": "passed",
+      "durationSeconds": 23.229
+    },
+    {
+      "name": "imaging offsets: a pattern whose segments share a generator is summarized",
+      "status": "passed",
+      "durationSeconds": 40.242
+    },
+    {
+      "name": "imaging offsets: the summary of an explicit shared generator",
+      "status": "passed",
+      "durationSeconds": 28.921
+    },
+    {
+      "name": "imaging offsets: an API sky bracket edits as rows",
+      "status": "passed",
+      "durationSeconds": 35.382
+    },
+    {
+      "name": "imaging offsets: the positions plot agrees with the ODB's sequence",
+      "status": "passed",
+      "durationSeconds": 30.71
+    },
+    {
+      "name": "imaging offsets: too many positions disable the plot",
+      "status": "passed",
+      "durationSeconds": 26.801
+    },
+    {
+      "name": "imaging offsets: switching variant and reverting keep the pattern",
+      "status": "passed",
+      "durationSeconds": 42.469
+    },
+    {
+      "name": "imaging offsets: leaving MOS pre-imaging starts from the default pattern",
+      "status": "passed",
+      "durationSeconds": 28.901
+    },
+    {
+      "name": "imaging offsets: Flamingos 2 imaging uses the same editor",
+      "status": "passed",
+      "durationSeconds": 38.476
+    },
+    {
+      "name": "imaging offsets: GNIRS imaging uses the same editor",
+      "status": "passed",
+      "durationSeconds": 37.176
+    },
+    {
+      "name": "imaging offsets: SCORPIO imaging uses the same editor",
+      "status": "passed",
+      "durationSeconds": 34.777
+    },
+    {
+      "name": "imaging offsets: a read-only CoI cannot edit the pattern",
+      "status": "passed",
+      "durationSeconds": 32.841
+    },
+    {
+      "name": "scenario 1: login by injected session [pi]",
+      "status": "passed",
+      "durationSeconds": 13.328
+    },
+    {
+      "name": "scenario 2: create a program [pi]",
+      "status": "passed",
+      "durationSeconds": 1.976
+    },
+    {
+      "name": "scenario 3: create an observation with a target and configuration [pi]",
+      "status": "passed",
+      "durationSeconds": 13.894
+    },
+    {
+      "name": "scenario 4: edit the subtitle and read it back after a reload [pi]",
+      "status": "skipped",
+      "durationSeconds": 0.006
+    },
+    {
+      "name": "scenario 1: login by injected session [staff]",
+      "status": "passed",
+      "durationSeconds": 16.031
+    },
+    {
+      "name": "scenario 2: create a program [staff]",
+      "status": "passed",
+      "durationSeconds": 2.183
+    },
+    {
+      "name": "scenario 3: create an observation with a target and configuration [staff]",
+      "status": "passed",
+      "durationSeconds": 12.423
+    },
+    {
+      "name": "scenario 4: edit the subtitle and read it back after a reload [staff]",
+      "status": "skipped",
+      "durationSeconds": 0.01
+    },
+    {
+      "name": "scenario 1: login as guest",
+      "status": "passed",
+      "durationSeconds": 14.999
+    },
+    {
+      "name": "scenario 2: create a program",
+      "status": "passed",
+      "durationSeconds": 1.652
+    },
+    {
+      "name": "scenario 3: create an observation with a target and configuration",
+      "status": "passed",
+      "durationSeconds": 11.936
+    },
+    {
+      "name": "scenario 4: edit the subtitle and read it back after a reload",
+      "status": "skipped",
+      "durationSeconds": 0.006
+    },
+    {
+      "name": "keyboard shortcuts drive the tabs, the obs tree, copy and paste, the units and the help",
+      "status": "passed",
+      "durationSeconds": 91.58
+    },
+    {
+      "name": "the landing without a program id creates one for a guest and offers the dialog to a PI",
+      "status": "passed",
+      "durationSeconds": 32.425
+    },
+    {
+      "name": "tile layouts, a minimized tile and the summary table's state persist through Hasura, and Reset Tile Layouts clears them",
+      "status": "passed",
+      "durationSeconds": 176.692
+    },
+    {
+      "name": "an edit in one Explore shows up in another on the same program without a reload",
+      "status": "passed",
+      "durationSeconds": 70.701
+    },
+    {
+      "name": "an observation can be duplicated, deactivated, reactivated and deleted from its card",
+      "status": "passed",
+      "durationSeconds": 43.664
+    },
+    {
+      "name": "observing mode: GMOS North long slit",
+      "status": "passed",
+      "durationSeconds": 48.283
+    },
+    {
+      "name": "observing mode: GMOS South long slit",
+      "status": "passed",
+      "durationSeconds": 40.016
+    },
+    {
+      "name": "observing mode: GMOS North imaging",
+      "status": "passed",
+      "durationSeconds": 42.527
+    },
+    {
+      "name": "observing mode: GMOS South imaging",
+      "status": "passed",
+      "durationSeconds": 39.412
+    },
+    {
+      "name": "observing mode: Flamingos-2 long slit",
+      "status": "passed",
+      "durationSeconds": 49.919
+    },
+    {
+      "name": "observing mode: Flamingos-2 imaging",
+      "status": "passed",
+      "durationSeconds": 40.587
+    },
+    {
+      "name": "observing mode: GNIRS imaging",
+      "status": "passed",
+      "durationSeconds": 45.866
+    },
+    {
+      "name": "observing mode: GNIRS long slit",
+      "status": "passed",
+      "durationSeconds": 49.195
+    },
+    {
+      "name": "observing mode: GNIRS IFU",
+      "status": "passed",
+      "durationSeconds": 37.937
+    },
+    {
+      "name": "observing mode: IGRINS-2 long slit",
+      "status": "passed",
+      "durationSeconds": 45.015
+    },
+    {
+      "name": "observing mode: GHOST IFU",
+      "status": "passed",
+      "durationSeconds": 57.901
+    },
+    {
+      "name": "observing mode: SCORPIO long slit",
+      "status": "passed",
+      "durationSeconds": 41.532
+    },
+    {
+      "name": "observing mode: visitor",
+      "status": "passed",
+      "durationSeconds": 18.768
+    },
+    {
+      "name": "observing mode: Keck exchange",
+      "status": "passed",
+      "durationSeconds": 19.344
+    },
+    {
+      "name": "observing mode: Subaru exchange",
+      "status": "passed",
+      "durationSeconds": 15.727
+    },
+    {
+      "name": "scenario 1: staff opens a call for proposals",
+      "status": "passed",
+      "durationSeconds": 0.186
+    },
+    {
+      "name": "scenario 2: the PI's proposal is written against that call",
+      "status": "passed",
+      "durationSeconds": 3.457
+    },
+    {
+      "name": "scenario 3: Explore shows the proposal, and refuses to submit it incomplete",
+      "status": "passed",
+      "durationSeconds": 14.218
+    },
+    {
+      "name": "scenario 4: the ODB refuses to submit without attachments, then submits and retracts once both are uploaded",
+      "status": "passed",
+      "durationSeconds": 2.102
+    },
+    {
+      "name": "scenario 5: Explore's own Submit and Retract buttons drive the same lifecycle",
+      "status": "passed",
+      "durationSeconds": 28.464
+    },
+    {
+      "name": "a user holding two roles switches from PI to staff in the top bar",
+      "status": "passed",
+      "durationSeconds": 31.708
+    },
+    {
+      "name": "the window editor sends every field of a timing window to the ODB",
+      "status": "passed",
+      "durationSeconds": 94.479
+    },
+    {
+      "name": "deleting a row removes the window shown in that row",
+      "status": "passed",
+      "durationSeconds": 25.23
+    },
+    {
+      "name": "the scheduling mode reaches the ODB, and a rapid ToO locks it",
+      "status": "passed",
+      "durationSeconds": 48.244
+    },
+    {
+      "name": "imported timing windows are previewed, then added to or replace the existing ones",
+      "status": "passed",
+      "durationSeconds": 44.976
+    },
+    {
+      "name": "timing windows import from a CSV file, and a file over 1 MB is refused",
+      "status": "passed",
+      "durationSeconds": 22.862
+    },
+    {
+      "name": "timing windows export to a file and the clipboard, and import back unchanged",
+      "status": "passed",
+      "durationSeconds": 56.171
+    },
+    {
+      "name": "an executed observation's timing windows are read-only for its PI, and the ODB refuses staff edits",
+      "status": "passed",
+      "durationSeconds": 28.489
+    },
+    {
+      "name": "the Scheduling tab edits every uncompleted observation of a group",
+      "status": "passed",
+      "durationSeconds": 14.178
+    },
+    {
+      "name": "SCORPIO long slit: signal-to-noise requirements keep Accept disabled",
+      "status": "passed",
+      "durationSeconds": 29.845
+    },
+    {
+      "name": "SCORPIO long slit: slit, repeats and exposures reach the ODB",
+      "status": "skipped",
+      "durationSeconds": 0
+    },
+    {
+      "name": "SCORPIO long slit: spatial offsets reach the ODB",
+      "status": "passed",
+      "durationSeconds": 50.182
+    },
+    {
+      "name": "SCORPIO long slit: copying and reverting the mode",
+      "status": "passed",
+      "durationSeconds": 44.813
+    },
+    {
+      "name": "SCORPIO long slit: a read-only CoI cannot edit",
+      "status": "passed",
+      "durationSeconds": 33.481
+    },
+    {
+      "name": "duplicating an executed observation asks which steps to copy, and each choice clones accordingly",
+      "status": "passed",
+      "durationSeconds": 33.902
+    },
+    {
+      "name": "a fabricated standard PI drives Explore via cookie injection",
+      "status": "passed",
+      "durationSeconds": 14.62
+    },
+    {
+      "name": "the Program tab's time tables show the award, the prepared estimate and the used time the ODB holds",
+      "status": "passed",
+      "durationSeconds": 22.469
+    },
+    {
+      "name": "undo and redo move the ODB copy of a constraint and of a target name",
+      "status": "passed",
+      "durationSeconds": 42.55
+    }
+  ],
+  "metrics": {
+    "readP95Ms": 64.034,
+    "writeP95Ms": 92.696,
+    "p95Ms": 88.695,
+    "errorRate": 0.011,
+    "iterations": 1,
+    "httpReqs": 93
+  },
+  "runUrl": "https://github.com/cquiroz/gpp-tests/actions/runs/52555053360"
+}
