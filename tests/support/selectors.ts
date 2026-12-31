@@ -651,3 +651,50 @@ export const roundUpBox = (page: Page): Locator => page.locator("#round-up");
 export const exposuresPerOffset = (page: Page): Locator => page.locator("input#exposures-per-offset");
 export const variantType = (page: Page): Locator => dropdownRoot(page, "variant-type");
 export const mosPreImagingBox = (page: Page): Locator => page.locator("#mos-pre-imaging");
+
+/* ── GMOS long slit (GmosSpectroscopyPanel.scala, shared by North and South) ───────────
+ *
+ * Fields by their stable element ids; dropdowns at their clickable root. The edit-state
+ * buttons, the customized addon and the panel headers have no testid yet (upstream asks in
+ * `.scratch/explore-e2e-gmos-long-slit/paths.md`), so they go by text or by class.
+ */
+export type GmosDropdownId =
+  | "grating"
+  | "filter"
+  | "fpu"
+  | "explicitXBin"
+  | "explicitYBin"
+  | "explicitReadMode"
+  | "explicitRoi"
+  | "acq-explicit-roi"
+  | "acq-explicit-filter"
+  | "gmosSpectroscopyExposureMode"
+  | "gmosAcqExposureMode"
+  | "nod-and-shuffle-preset";
+export const gmosDropdown = (page: Page, id: GmosDropdownId): Locator => dropdownRoot(page, id);
+export const gmosInput = (page: Page, id: string): Locator => page.locator(`input#${id}`);
+export const customizeButton = (page: Page): Locator => page.getByTestId("explore-config-customize");
+export const advancedCustomizationButton = (page: Page): Locator =>
+  page.getByTestId("explore-config-advanced-customization");
+/** The ⚠ a customized field carries; clicking it reverts the field when the user may. */
+export const customizedAddon = (page: Page, id: string): Locator =>
+  page
+    .locator(".p-inputgroup")
+    .filter({ has: page.locator(`#${id}`) })
+    .getByTestId("explore-config-customized");
+const PANEL_HEADER_IDS = {
+  Acquisition: "explore-config-acquisition-header",
+  "Nod & Shuffle": "explore-config-nod-and-shuffle-header",
+} as const;
+/** A toggleable panel of the configuration form ("Acquisition", "Nod & Shuffle"). */
+export const configPanel = (page: Page, title: string): Locator =>
+  page
+    .locator(".p-panel")
+    .filter({ has: page.getByTestId(PANEL_HEADER_IDS[title as keyof typeof PANEL_HEADER_IDS]) });
+export const panelToggler = (panel: Locator): Locator => panel.locator(".p-panel-toggler");
+export const nodAndShuffleStep = (page: Page): Locator => page.locator("#nod-and-shuffle-step");
+export const electronicOffsettingBox = (page: Page): Locator =>
+  page.locator("#nod-and-shuffle-electronic-offsetting");
+/** The accept button of Explore's "delete the customized sequence" confirmation. */
+export const confirmContinueButton = (page: Page): Locator =>
+  page.getByRole("button", { name: "Yes, continue" });
